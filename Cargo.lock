@@ -1165,6 +1165,7 @@ dependencies = [
  "hl-core",
  "hl-film",
  "hl-raw",
+ "image",
  "serde",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
