@@ -264,19 +264,23 @@ impl App {
     }
 
     fn files_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        // Button first in a right-to-left layout, so the text box takes exactly what
+        // is left. Sizing the box from `available_width()` overflowed the panel by
+        // the button's width, and the panel grew a little every frame.
+        let mut open = false;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            open |= ui.button("Open").clicked();
             let r = ui.add(
                 egui::TextEdit::singleline(&mut self.folder_text)
-                    .desired_width(ui.available_width() - 50.0)
+                    .desired_width(f32::INFINITY)
                     .hint_text("folder path"),
             );
-            if ui.button("Open").clicked()
-                || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            {
-                let dir = PathBuf::from(self.folder_text.trim());
-                self.open_folder(&dir);
-            }
+            open |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         });
+        if open {
+            let dir = PathBuf::from(self.folder_text.trim());
+            self.open_folder(&dir);
+        }
         egui::ComboBox::from_id_salt("filter")
             .selected_text(self.filter.label())
             .show_ui(ui, |ui| {
@@ -489,10 +493,12 @@ impl eframe::App for App {
             });
         });
         egui::SidePanel::left("files")
-            .default_width(230.0)
+            .default_width(260.0)
+            .width_range(200.0..=420.0)
             .show(ctx, |ui| self.files_panel(ui));
         egui::SidePanel::right("controls")
             .default_width(380.0)
+            .width_range(300.0..=560.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if ui
