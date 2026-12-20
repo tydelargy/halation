@@ -44,7 +44,10 @@ pub fn load_raw(path: &Path) -> Result<RawFile, RawError> {
     let raw = rawler::decode_file(path).map_err(|e| RawError::Decode(e.to_string()))?;
 
     let RawPhotometricInterpretation::Cfa(cfg) = &raw.photometric else {
-        return Err(RawError::Unsupported(format!("{} {} is not a Bayer sensor", raw.clean_make, raw.clean_model)));
+        return Err(RawError::Unsupported(format!(
+            "{} {} is not a Bayer sensor",
+            raw.clean_make, raw.clean_model
+        )));
     };
     if raw.cpp != 1 {
         return Err(RawError::Unsupported("multi-component raw data".into()));
@@ -55,13 +58,20 @@ pub fn load_raw(path: &Path) -> Result<RawFile, RawError> {
         Some(r) => (r.p.x, r.p.y, r.d.w, r.d.h),
         None => (0, 0, raw.width, raw.height),
     };
-    let (w, h) = (w.min(raw.width.saturating_sub(x0)), h.min(raw.height.saturating_sub(y0)));
+    let (w, h) = (
+        w.min(raw.width.saturating_sub(x0)),
+        h.min(raw.height.saturating_sub(y0)),
+    );
 
     let block = [
         [cfg.cfa.color_at(y0, x0), cfg.cfa.color_at(y0, x0 + 1)],
-        [cfg.cfa.color_at(y0 + 1, x0), cfg.cfa.color_at(y0 + 1, x0 + 1)],
+        [
+            cfg.cfa.color_at(y0 + 1, x0),
+            cfg.cfa.color_at(y0 + 1, x0 + 1),
+        ],
     ];
-    let cfa = Cfa::from_block(block).ok_or_else(|| RawError::Unsupported(format!("colour filter pattern {}", cfg.cfa.name)))?;
+    let cfa = Cfa::from_block(block)
+        .ok_or_else(|| RawError::Unsupported(format!("colour filter pattern {}", cfg.cfa.name)))?;
 
     // Levels. Black is a repeating pattern of rational values; white is per colour or single.
     let black = &raw.blacklevel;
@@ -91,7 +101,13 @@ pub fn load_raw(path: &Path) -> Result<RawFile, RawError> {
 
     // As-shot white balance, normalised to green. Unknown values are NaN.
     let wb = raw.wb_coeffs;
-    let as_shot_wb = if wb[1].is_finite() && wb[1] > 0.0 && wb[0].is_finite() && wb[2].is_finite() && wb[0] > 0.0 && wb[2] > 0.0 {
+    let as_shot_wb = if wb[1].is_finite()
+        && wb[1] > 0.0
+        && wb[0].is_finite()
+        && wb[2].is_finite()
+        && wb[0] > 0.0
+        && wb[2] > 0.0
+    {
         [wb[0] / wb[1], 1.0, wb[2] / wb[1]]
     } else {
         [1.0; 3]
@@ -111,9 +127,14 @@ pub fn load_raw(path: &Path) -> Result<RawFile, RawError> {
 
 /// Build a profile from the file's colour matrix: D65 if present, else any, else the legacy field.
 fn embedded_profile(raw: &rawler::RawImage) -> Option<CameraProfile> {
-    let flat = raw.color_matrix.get(&Illuminant::D65).or_else(|| raw.color_matrix.values().next());
+    let flat = raw
+        .color_matrix
+        .get(&Illuminant::D65)
+        .or_else(|| raw.color_matrix.values().next());
     let m: Mat3 = match flat {
-        Some(f) if f.len() >= 9 => std::array::from_fn(|i| std::array::from_fn(|j| f64::from(f[i * 3 + j]))),
+        Some(f) if f.len() >= 9 => {
+            std::array::from_fn(|i| std::array::from_fn(|j| f64::from(f[i * 3 + j])))
+        }
         _ => std::array::from_fn(|i| std::array::from_fn(|j| f64::from(raw.xyz_to_cam[i][j]))),
     };
     if m.iter().flatten().all(|v| *v == 0.0) || m.iter().flatten().any(|v| !v.is_finite()) {
@@ -128,7 +149,10 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_a_decode_error() {
-        assert!(matches!(load_raw(Path::new("/nonexistent.dng")), Err(RawError::Decode(_))));
+        assert!(matches!(
+            load_raw(Path::new("/nonexistent.dng")),
+            Err(RawError::Decode(_))
+        ));
     }
 
     #[test]

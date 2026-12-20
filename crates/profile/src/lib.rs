@@ -45,7 +45,11 @@ pub enum ProfileError {
 impl CameraProfile {
     /// The identity profile: camera RGB is already linear sRGB.
     pub fn identity() -> Self {
-        Self { name: "identity".into(), source: "none".into(), camera_to_linear: color::IDENTITY }
+        Self {
+            name: "identity".into(),
+            source: "none".into(),
+            camera_to_linear: color::IDENTITY,
+        }
     }
 
     /// Build from a DNG-style `ColorMatrix`: XYZ (D65) to native camera RGB.
@@ -57,9 +61,17 @@ impl CameraProfile {
     pub fn from_xyz_to_cam(name: &str, xyz_to_cam: Mat3) -> Result<Self, ProfileError> {
         let cam_to_xyz = color::invert(&xyz_to_cam).ok_or(ProfileError::Singular)?;
         let white = color::mul_vec(&xyz_to_cam, color::D65_XYZ);
-        let diag = [[white[0], 0.0, 0.0], [0.0, white[1], 0.0], [0.0, 0.0, white[2]]];
+        let diag = [
+            [white[0], 0.0, 0.0],
+            [0.0, white[1], 0.0],
+            [0.0, 0.0, white[2]],
+        ];
         let m = color::mul_mat(&color::XYZ_TO_SRGB, &color::mul_mat(&cam_to_xyz, &diag));
-        Ok(Self { name: name.into(), source: "raw metadata".into(), camera_to_linear: m })
+        Ok(Self {
+            name: name.into(),
+            source: "raw metadata".into(),
+            camera_to_linear: m,
+        })
     }
 
     /// Apply the profile to one pixel.
@@ -92,7 +104,10 @@ mod tests {
 
     #[test]
     fn identity_leaves_pixels_alone() {
-        assert_eq!(CameraProfile::identity().apply_pixel([0.1, 0.5, 2.0]), [0.1, 0.5, 2.0]);
+        assert_eq!(
+            CameraProfile::identity().apply_pixel([0.1, 0.5, 2.0]),
+            [0.1, 0.5, 2.0]
+        );
     }
 
     #[test]
@@ -108,18 +123,29 @@ mod tests {
 
     #[test]
     fn singular_matrix_is_reported() {
-        let err = CameraProfile::from_xyz_to_cam("bad", [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [0.0, 0.0, 1.0]]);
+        let err = CameraProfile::from_xyz_to_cam(
+            "bad",
+            [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [0.0, 0.0, 1.0]],
+        );
         assert!(matches!(err, Err(ProfileError::Singular)));
     }
 
     #[test]
     fn toml_round_trip() {
-        let p = CameraProfile::from_xyz_to_cam("x", [[0.9, -0.2, 0.0], [-0.3, 1.1, 0.1], [0.0, 0.1, 0.8]]).unwrap();
+        let p = CameraProfile::from_xyz_to_cam(
+            "x",
+            [[0.9, -0.2, 0.0], [-0.3, 1.1, 0.1], [0.0, 0.1, 0.8]],
+        )
+        .unwrap();
         let back = CameraProfile::from_toml(&p.to_toml().unwrap()).unwrap();
         assert_eq!(p.name, back.name);
         for i in 0..3 {
             for j in 0..3 {
-                assert_relative_eq!(p.camera_to_linear[i][j], back.camera_to_linear[i][j], epsilon = 1e-12);
+                assert_relative_eq!(
+                    p.camera_to_linear[i][j],
+                    back.camera_to_linear[i][j],
+                    epsilon = 1e-12
+                );
             }
         }
     }

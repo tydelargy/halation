@@ -37,8 +37,10 @@ pub enum RawError {
 }
 
 /// File extensions treated as raw.
-pub const RAW_EXTENSIONS: &[&str] =
-    &["dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "pef", "srw", "erf", "3fr", "iiq", "mef", "mrw", "x3f"];
+pub const RAW_EXTENSIONS: &[&str] = &[
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "pef", "srw",
+    "erf", "3fr", "iiq", "mef", "mrw", "x3f",
+];
 
 /// True when the path has a raw extension.
 pub fn is_raw(path: &Path) -> bool {
@@ -50,10 +52,9 @@ pub fn is_raw(path: &Path) -> bool {
 /// True when the path has an extension Halation can open, raw or not.
 pub fn is_supported(path: &Path) -> bool {
     is_raw(path)
-        || path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| hl_core::io::IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        || path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            hl_core::io::IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())
+        })
 }
 
 /// Open any supported file as scene-linear, upright, with the highlights kept.

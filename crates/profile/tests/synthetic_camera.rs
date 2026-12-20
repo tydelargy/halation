@@ -7,9 +7,13 @@ use hl_profile::{FitOptions, chart::colorchecker_linear, evaluate, fit};
 
 fn camera_sensitivities() -> [Spectrum; 3] {
     [
-        spectrum::from_fn(|l| spectrum::gaussian(l, 600.0, 42.0) + 0.05 * spectrum::gaussian(l, 450.0, 30.0)),
+        spectrum::from_fn(|l| {
+            spectrum::gaussian(l, 600.0, 42.0) + 0.05 * spectrum::gaussian(l, 450.0, 30.0)
+        }),
         spectrum::from_fn(|l| spectrum::gaussian(l, 540.0, 38.0)),
-        spectrum::from_fn(|l| spectrum::gaussian(l, 455.0, 30.0) + 0.04 * spectrum::gaussian(l, 600.0, 40.0)),
+        spectrum::from_fn(|l| {
+            spectrum::gaussian(l, 455.0, 30.0) + 0.04 * spectrum::gaussian(l, 600.0, 40.0)
+        }),
     ]
 }
 
@@ -27,14 +31,22 @@ fn fitted_profile_recovers_colours_for_a_synthetic_camera() {
     let gains: [f64; 3] = std::array::from_fn(|c| 1.0 / spectrum::dot(&white, &sens[c]));
 
     let reference = colorchecker_linear();
-    let camera: Vec<[f64; 3]> = reference.iter().map(|r| respond(&up, &sens, *r, gains)).collect();
+    let camera: Vec<[f64; 3]> = reference
+        .iter()
+        .map(|r| respond(&up, &sens, *r, gains))
+        .collect();
 
     let profile = fit("synthetic", &camera, &reference, FitOptions::default()).unwrap();
     let report = evaluate(&profile, &camera, &reference);
     assert!(report.mean < 3.0, "mean dE {}", report.mean);
 
     // Held-out colours.
-    for rgb in [[0.3, 0.2, 0.1], [0.1, 0.3, 0.15], [0.15, 0.2, 0.5], [0.5, 0.5, 0.2]] {
+    for rgb in [
+        [0.3, 0.2, 0.1],
+        [0.1, 0.3, 0.15],
+        [0.15, 0.2, 0.5],
+        [0.5, 0.5, 0.2],
+    ] {
         let got = color::mul_vec(&profile.camera_to_linear, respond(&up, &sens, rgb, gains));
         let de = color::delta_e76(got, rgb);
         assert!(de < 6.0, "held-out {rgb:?} off by dE {de}");
@@ -50,7 +62,10 @@ fn a_raw_metadata_profile_and_a_fit_agree_on_the_same_camera() {
     let from_meta = hl_profile::CameraProfile::from_xyz_to_cam("meta", xyz_to_cam).unwrap();
 
     let reference = colorchecker_linear();
-    let camera: Vec<[f64; 3]> = reference.iter().map(|r| color::mul_vec(&cam_from_srgb, *r)).collect();
+    let camera: Vec<[f64; 3]> = reference
+        .iter()
+        .map(|r| color::mul_vec(&cam_from_srgb, *r))
+        .collect();
     let fitted = fit("fit", &camera, &reference, FitOptions::default()).unwrap();
 
     for r in &reference {

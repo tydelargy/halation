@@ -128,7 +128,11 @@ pub fn develop_mosaic(m: &Mosaic, wb: [f32; 3], opts: &DevelopOptions) -> Linear
         for x in 0..m.width {
             let i = y * m.width + x;
             let v = balanced.data[i] * wb[m.color_at(x, y)];
-            balanced.data[i] = if opts.highlights == HighlightMode::Clip { v.min(clip) } else { v };
+            balanced.data[i] = if opts.highlights == HighlightMode::Clip {
+                v.min(clip)
+            } else {
+                v
+            };
         }
     }
     demosaic(&balanced, opts.demosaic)
@@ -161,7 +165,10 @@ mod tests {
     fn white_balance_makes_a_neutral_from_a_tinted_sensor_response() {
         // The sensor sees gray as (0.4, 0.8, 0.5); multipliers (2, 1, 1.6) fix that.
         let tinted = LinearImage::filled(8, 8, [0.4, 0.8, 0.5]);
-        let out = develop(&raw_from(&tinted, [2.0, 1.0, 1.6]), &DevelopOptions::default());
+        let out = develop(
+            &raw_from(&tinted, [2.0, 1.0, 1.6]),
+            &DevelopOptions::default(),
+        );
         for c in 0..3 {
             assert_relative_eq!(out.get(4, 4)[c], 0.8, epsilon = 1e-5);
         }
@@ -177,17 +184,38 @@ mod tests {
         let p = clipped.get(4, 4);
         assert_relative_eq!(p[0], p[1], epsilon = 1e-5);
         assert_relative_eq!(p[2], p[1], epsilon = 1e-5);
-        let keep = develop(&raw, &DevelopOptions { highlights: HighlightMode::Keep, ..Default::default() });
-        assert!(keep.get(4, 4)[0] > keep.get(4, 4)[1] * 1.5, "keep shows the cast");
+        let keep = develop(
+            &raw,
+            &DevelopOptions {
+                highlights: HighlightMode::Keep,
+                ..Default::default()
+            },
+        );
+        assert!(
+            keep.get(4, 4)[0] > keep.get(4, 4)[1] * 1.5,
+            "keep shows the cast"
+        );
     }
 
     #[test]
     fn exposure_modes() {
         let img = LinearImage::filled(8, 8, [0.1, 0.1, 0.1]);
         let raw = raw_from(&img, [1.0; 3]);
-        let ev = develop(&raw, &DevelopOptions { exposure: Exposure::Ev(2.0), ..Default::default() });
+        let ev = develop(
+            &raw,
+            &DevelopOptions {
+                exposure: Exposure::Ev(2.0),
+                ..Default::default()
+            },
+        );
         assert_relative_eq!(ev.get(4, 4)[1], 0.4, epsilon = 1e-5);
-        let auto = develop(&raw, &DevelopOptions { exposure: Exposure::Auto, ..Default::default() });
+        let auto = develop(
+            &raw,
+            &DevelopOptions {
+                exposure: Exposure::Auto,
+                ..Default::default()
+            },
+        );
         assert_relative_eq!(auto.get(4, 4)[1], 0.18, epsilon = 1e-4);
     }
 
@@ -201,7 +229,10 @@ mod tests {
             ..Default::default()
         };
         assert_relative_eq!(develop(&raw, &opts).get(4, 4)[0], 0.2, epsilon = 1e-5);
-        let none = DevelopOptions { white_balance: WhiteBalance::None, ..opts };
+        let none = DevelopOptions {
+            white_balance: WhiteBalance::None,
+            ..opts
+        };
         assert_relative_eq!(develop(&raw, &none).get(4, 4)[0], 0.2, epsilon = 1e-5);
     }
 
@@ -211,7 +242,13 @@ mod tests {
         let raw = raw_from(&img, [1.0; 3]);
         let mut p = CameraProfile::identity();
         p.camera_to_linear = [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-        let out = develop(&raw, &DevelopOptions { profile: ProfileChoice::Custom(p), ..Default::default() });
+        let out = develop(
+            &raw,
+            &DevelopOptions {
+                profile: ProfileChoice::Custom(p),
+                ..Default::default()
+            },
+        );
         assert_relative_eq!(out.get(4, 4)[0], 1.0, epsilon = 1e-5);
         assert_relative_eq!(out.get(4, 4)[1], 0.5, epsilon = 1e-5);
     }
@@ -223,8 +260,15 @@ mod tests {
         let mut p = CameraProfile::identity();
         p.camera_to_linear = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.5]];
         raw.profile = Some(p);
-        assert_relative_eq!(develop(&raw, &DevelopOptions::default()).get(4, 4)[2], 0.25, epsilon = 1e-5);
-        let off = DevelopOptions { profile: ProfileChoice::None, ..Default::default() };
+        assert_relative_eq!(
+            develop(&raw, &DevelopOptions::default()).get(4, 4)[2],
+            0.25,
+            epsilon = 1e-5
+        );
+        let off = DevelopOptions {
+            profile: ProfileChoice::None,
+            ..Default::default()
+        };
         assert_relative_eq!(develop(&raw, &off).get(4, 4)[2], 0.5, epsilon = 1e-5);
     }
 
@@ -249,7 +293,13 @@ mod tests {
         // A sensor at 0.5 of saturation, exposed +3 stops, must read 4.0, not clip at 1.
         let img = LinearImage::filled(8, 8, [0.5; 3]);
         let raw = raw_from(&img, [1.0; 3]);
-        let out = develop(&raw, &DevelopOptions { exposure: Exposure::Ev(3.0), ..Default::default() });
+        let out = develop(
+            &raw,
+            &DevelopOptions {
+                exposure: Exposure::Ev(3.0),
+                ..Default::default()
+            },
+        );
         assert_relative_eq!(out.get(4, 4)[1], 4.0, epsilon = 1e-4);
     }
 }

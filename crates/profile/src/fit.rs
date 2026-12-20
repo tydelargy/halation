@@ -13,7 +13,9 @@ pub struct FitOptions {
 
 impl Default for FitOptions {
     fn default() -> Self {
-        Self { preserve_white: true }
+        Self {
+            preserve_white: true,
+        }
     }
 }
 
@@ -59,8 +61,11 @@ pub fn parse_patches(text: &str) -> Result<Vec<[f64; 3]>, FitError> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let nums: Vec<f64> =
-            line.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).filter_map(|s| s.parse().ok()).collect();
+        let nums: Vec<f64> = line
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| s.parse().ok())
+            .collect();
         if nums.len() != 3 {
             return Err(FitError::BadLine { line: i + 1 });
         }
@@ -99,9 +104,17 @@ fn solve_normal(rows: &[[f64; 3]], targets: &[f64], n: usize) -> Option<[f64; 3]
 /// Fit a profile so that `matrix * camera[i] ≈ reference[i]`.
 ///
 /// `camera` must already be white balanced. Both lists hold linear RGB.
-pub fn fit(name: &str, camera: &[[f64; 3]], reference: &[[f64; 3]], opts: FitOptions) -> Result<CameraProfile, FitError> {
+pub fn fit(
+    name: &str,
+    camera: &[[f64; 3]],
+    reference: &[[f64; 3]],
+    opts: FitOptions,
+) -> Result<CameraProfile, FitError> {
     if camera.len() != reference.len() {
-        return Err(FitError::LengthMismatch { camera: camera.len(), reference: reference.len() });
+        return Err(FitError::LengthMismatch {
+            camera: camera.len(),
+            reference: reference.len(),
+        });
     }
     if camera.len() < 4 {
         return Err(FitError::Degenerate);
@@ -111,7 +124,10 @@ pub fn fit(name: &str, camera: &[[f64; 3]], reference: &[[f64; 3]], opts: FitOpt
         let targets: Vec<f64> = reference.iter().map(|r| r[out]).collect();
         let sol = if opts.preserve_white {
             // Substitute m2 = 1 - m0 - m1 so the row sums to one.
-            let rows: Vec<[f64; 3]> = camera.iter().map(|c| [c[0] - c[2], c[1] - c[2], 0.0]).collect();
+            let rows: Vec<[f64; 3]> = camera
+                .iter()
+                .map(|c| [c[0] - c[2], c[1] - c[2], 0.0])
+                .collect();
             let t: Vec<f64> = camera.iter().zip(&targets).map(|(c, t)| t - c[2]).collect();
             let s = solve_normal(&rows, &t, 2).ok_or(FitError::Degenerate)?;
             [s[0], s[1], 1.0 - s[0] - s[1]]
@@ -120,7 +136,11 @@ pub fn fit(name: &str, camera: &[[f64; 3]], reference: &[[f64; 3]], opts: FitOpt
         };
         *row = sol;
     }
-    Ok(CameraProfile { name: name.into(), source: format!("fit to {} patches", camera.len()), camera_to_linear: m })
+    Ok(CameraProfile {
+        name: name.into(),
+        source: format!("fit to {} patches", camera.len()),
+        camera_to_linear: m,
+    })
 }
 
 /// ΔE of a profile against a chart.
@@ -132,7 +152,11 @@ pub fn evaluate(profile: &CameraProfile, camera: &[[f64; 3]], reference: &[[f64;
         .collect();
     let mean = per_patch.iter().sum::<f64>() / per_patch.len().max(1) as f64;
     let max = per_patch.iter().copied().fold(0.0, f64::max);
-    FitReport { per_patch, mean, max }
+    FitReport {
+        per_patch,
+        mean,
+        max,
+    }
 }
 
 #[cfg(test)]
@@ -155,9 +179,9 @@ mod tests {
         let rep = evaluate(&p, &camera, &reference);
         assert!(rep.max < 0.01, "max dE {}", rep.max);
         let back = color::mul_mat(&p.camera_to_linear, &cam_from_ref);
-        for i in 0..3 {
-            for j in 0..3 {
-                assert_relative_eq!(back[i][j], color::IDENTITY[i][j], epsilon = 1e-6);
+        for (row, ideal) in back.iter().zip(&color::IDENTITY) {
+            for (v, e) in row.iter().zip(ideal) {
+                assert_relative_eq!(v, e, epsilon = 1e-6);
             }
         }
     }
@@ -183,9 +207,28 @@ mod tests {
         let reference = colorchecker_linear();
         let cam_from_ref: Mat3 = [[0.9, 0.2, 0.05], [0.1, 0.8, 0.15], [0.0, 0.2, 0.9]];
         let camera = apply(&cam_from_ref, &reference);
-        let constrained = fit("c", &camera, &reference, FitOptions { preserve_white: true }).unwrap();
-        let free = fit("f", &camera, &reference, FitOptions { preserve_white: false }).unwrap();
-        let (ec, ef) = (evaluate(&constrained, &camera, &reference).mean, evaluate(&free, &camera, &reference).mean);
+        let constrained = fit(
+            "c",
+            &camera,
+            &reference,
+            FitOptions {
+                preserve_white: true,
+            },
+        )
+        .unwrap();
+        let free = fit(
+            "f",
+            &camera,
+            &reference,
+            FitOptions {
+                preserve_white: false,
+            },
+        )
+        .unwrap();
+        let (ec, ef) = (
+            evaluate(&constrained, &camera, &reference).mean,
+            evaluate(&free, &camera, &reference).mean,
+        );
         assert!(ef <= ec + 1e-9, "free {ef} vs constrained {ec}");
     }
 
@@ -193,24 +236,39 @@ mod tests {
     fn length_mismatch_and_too_few_patches_are_errors() {
         let a = vec![[1.0; 3]; 5];
         let b = vec![[1.0; 3]; 4];
-        assert!(matches!(fit("x", &a, &b, FitOptions::default()), Err(FitError::LengthMismatch { .. })));
-        assert!(matches!(fit("x", &a[..3], &b[..3], FitOptions::default()), Err(FitError::Degenerate)));
+        assert!(matches!(
+            fit("x", &a, &b, FitOptions::default()),
+            Err(FitError::LengthMismatch { .. })
+        ));
+        assert!(matches!(
+            fit("x", &a[..3], &b[..3], FitOptions::default()),
+            Err(FitError::Degenerate)
+        ));
     }
 
     #[test]
     fn identical_patches_are_degenerate() {
         let a = vec![[0.5, 0.5, 0.5]; 24];
-        assert!(matches!(fit("x", &a, &a, FitOptions::default()), Err(FitError::Degenerate)));
+        assert!(matches!(
+            fit("x", &a, &a, FitOptions::default()),
+            Err(FitError::Degenerate)
+        ));
     }
 
     #[test]
     fn parse_accepts_commas_spaces_comments_and_blank_lines() {
         let text = "# header\n0.1, 0.2, 0.3\n\n0.4 0.5 0.6\n";
-        assert_eq!(parse_patches(text).unwrap(), vec![[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]);
+        assert_eq!(
+            parse_patches(text).unwrap(),
+            vec![[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
+        );
     }
 
     #[test]
     fn parse_reports_the_bad_line() {
-        assert!(matches!(parse_patches("1 2 3\n1 2\n"), Err(FitError::BadLine { line: 2 })));
+        assert!(matches!(
+            parse_patches("1 2 3\n1 2\n"),
+            Err(FitError::BadLine { line: 2 })
+        ));
     }
 }

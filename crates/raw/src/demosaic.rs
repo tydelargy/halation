@@ -40,11 +40,14 @@ pub fn demosaic(m: &Mosaic, method: Demosaic) -> LinearImage {
 
 /// Weighted sum of samples at `(dx, dy)` offsets.
 fn tap(m: &Mosaic, x: isize, y: isize, taps: &[(isize, isize, f32)]) -> f32 {
-    taps.iter().map(|&(dx, dy, w)| w * m.at_mirrored(x + dx, y + dy)).sum()
+    taps.iter()
+        .map(|&(dx, dy, w)| w * m.at_mirrored(x + dx, y + dy))
+        .sum()
 }
 
 const CROSS: [(isize, isize, f32); 4] = [(-1, 0, 0.25), (1, 0, 0.25), (0, -1, 0.25), (0, 1, 0.25)];
-const DIAGONAL: [(isize, isize, f32); 4] = [(-1, -1, 0.25), (1, -1, 0.25), (-1, 1, 0.25), (1, 1, 0.25)];
+const DIAGONAL: [(isize, isize, f32); 4] =
+    [(-1, -1, 0.25), (1, -1, 0.25), (-1, 1, 0.25), (1, 1, 0.25)];
 const HORIZONTAL: [(isize, isize, f32); 2] = [(-1, 0, 0.5), (1, 0, 0.5)];
 const VERTICAL: [(isize, isize, f32); 2] = [(0, -1, 0.5), (0, 1, 0.5)];
 
@@ -182,8 +185,8 @@ mod tests {
             for method in [Demosaic::Bilinear, Demosaic::MalvarHeCutler] {
                 let out = demosaic(&Mosaic::from_rgb(&img, cfa), method);
                 for p in out.pixels() {
-                    for c in 0..3 {
-                        assert_relative_eq!(p[c], img.get(0, 0)[c], epsilon = 1e-5);
+                    for (v, e) in p.iter().zip(img.get(0, 0)) {
+                        assert_relative_eq!(*v, e, epsilon = 1e-5);
                     }
                 }
             }
@@ -209,7 +212,13 @@ mod tests {
 
     #[test]
     fn a_linear_gradient_is_reproduced_in_the_interior() {
-        let img = LinearImage::from_fn(24, 24, |x, y| [0.1 + 0.02 * x as f32, 0.2 + 0.01 * x as f32 + 0.01 * y as f32, 0.9 - 0.02 * y as f32]);
+        let img = LinearImage::from_fn(24, 24, |x, y| {
+            [
+                0.1 + 0.02 * x as f32,
+                0.2 + 0.01 * x as f32 + 0.01 * y as f32,
+                0.9 - 0.02 * y as f32,
+            ]
+        });
         for cfa in ALL {
             let m = Mosaic::from_rgb(&img, cfa);
             for method in [Demosaic::Bilinear, Demosaic::MalvarHeCutler] {
@@ -226,7 +235,11 @@ mod tests {
         let img = LinearImage::from_fn(64, 64, |x, y| {
             let (fx, fy) = (x as f32, y as f32);
             let luma = 0.5 + 0.35 * (fx / 1.7).sin() * (fy / 2.1).cos();
-            let tint = [1.0 + 0.2 * (fx / 30.0).sin(), 1.0, 1.0 + 0.2 * (fy / 25.0).cos()];
+            let tint = [
+                1.0 + 0.2 * (fx / 30.0).sin(),
+                1.0,
+                1.0 + 0.2 * (fy / 25.0).cos(),
+            ];
             [luma * tint[0], luma * tint[1], luma * tint[2]]
         });
         let m = Mosaic::from_rgb(&img, Cfa::Rggb);
@@ -257,13 +270,22 @@ mod tests {
                     p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])
                 })
                 .fold(0.0f32, f32::max);
-            assert!(worst <= bil_worst + 1e-4 && worst < 0.3, "{cfa:?}: mhc {worst} bilinear {bil_worst}");
+            assert!(
+                worst <= bil_worst + 1e-4 && worst < 0.3,
+                "{cfa:?}: mhc {worst} bilinear {bil_worst}"
+            );
         }
     }
 
     #[test]
     fn output_is_never_negative() {
-        let img = LinearImage::from_fn(32, 32, |x, y| if (x / 3 + y / 3) % 2 == 0 { [0.0, 0.0, 0.9] } else { [0.9, 0.9, 0.0] });
+        let img = LinearImage::from_fn(32, 32, |x, y| {
+            if (x / 3 + y / 3) % 2 == 0 {
+                [0.0, 0.0, 0.9]
+            } else {
+                [0.9, 0.9, 0.0]
+            }
+        });
         let out = demosaic(&Mosaic::from_rgb(&img, Cfa::Grbg), Demosaic::MalvarHeCutler);
         assert!(out.pixels().iter().flatten().all(|v| *v >= 0.0));
     }
@@ -278,7 +300,9 @@ mod tests {
 
     #[test]
     fn different_patterns_give_the_same_image_for_the_same_scene() {
-        let img = LinearImage::from_fn(32, 32, |x, y| [0.3 + 0.01 * x as f32, 0.4, 0.2 + 0.01 * y as f32]);
+        let img = LinearImage::from_fn(32, 32, |x, y| {
+            [0.3 + 0.01 * x as f32, 0.4, 0.2 + 0.01 * y as f32]
+        });
         let a = demosaic(&Mosaic::from_rgb(&img, Cfa::Rggb), Demosaic::MalvarHeCutler);
         let b = demosaic(&Mosaic::from_rgb(&img, Cfa::Gbrg), Demosaic::MalvarHeCutler);
         assert!(mse(&a, &b, 4) < 1e-9);

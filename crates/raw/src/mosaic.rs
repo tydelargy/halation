@@ -54,7 +54,12 @@ impl Mosaic {
     /// A mosaic. Panics if `data` has the wrong length.
     pub fn new(width: usize, height: usize, cfa: Cfa, data: Vec<f32>) -> Self {
         assert_eq!(data.len(), width * height, "mosaic size mismatch");
-        Self { width, height, cfa, data }
+        Self {
+            width,
+            height,
+            cfa,
+            data,
+        }
     }
 
     /// Sample an RGB image through a colour filter array. This is what a sensor
@@ -67,7 +72,12 @@ impl Mosaic {
                 data.push(img.get(x, y)[cfa.color_at(x, y)]);
             }
         }
-        Self { width: w, height: h, cfa, data }
+        Self {
+            width: w,
+            height: h,
+            cfa,
+            data,
+        }
     }
 
     /// The colour sampled at `(x, y)`.
@@ -121,7 +131,10 @@ mod tests {
     #[test]
     fn from_block_round_trips() {
         for cfa in [Cfa::Rggb, Cfa::Bggr, Cfa::Grbg, Cfa::Gbrg] {
-            let block = [[cfa.color_at(0, 0), cfa.color_at(1, 0)], [cfa.color_at(0, 1), cfa.color_at(1, 1)]];
+            let block = [
+                [cfa.color_at(0, 0), cfa.color_at(1, 0)],
+                [cfa.color_at(0, 1), cfa.color_at(1, 1)],
+            ];
             assert_eq!(Cfa::from_block(block), Some(cfa));
         }
         assert_eq!(Cfa::from_block([[0, 0], [1, 2]]), None);
@@ -148,7 +161,11 @@ mod tests {
                 let (mx, my) = (x.rem_euclid(2) as usize, y.rem_euclid(2) as usize);
                 // Find which site the value came from and check its colour.
                 let v = m.at_mirrored(x, y) as usize;
-                assert_eq!(m.color_at(v % 4, v / 4), Cfa::Rggb.color_at(mx, my), "({x},{y})");
+                assert_eq!(
+                    m.color_at(v % 4, v / 4),
+                    Cfa::Rggb.color_at(mx, my),
+                    "({x},{y})"
+                );
             }
         }
         let tiny = Mosaic::new(1, 1, Cfa::Rggb, vec![7.0]);
