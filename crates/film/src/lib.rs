@@ -33,5 +33,5 @@ pub mod presets;
 pub mod spatial;
 mod stock;
 
-pub use film::{Film, View};
+pub use film::{Film, Trace, View};
 pub use stock::{Curve, Emulsion, FilmStock, Grain, Halation, Layer, Lobe, Print, Scatter, StockError};
