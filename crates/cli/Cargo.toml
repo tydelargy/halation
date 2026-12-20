@@ -1,0 +1,26 @@
+[package]
+name = "hl-cli"
+description = "The halation command line: develop raws, fit profiles, run the film model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "halation"
+path = "src/main.rs"
+
+[dependencies]
+hl-core.workspace = true
+hl-profile.workspace = true
+hl-raw.workspace = true
+hl-film.workspace = true
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+toml.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

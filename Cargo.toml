@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+hl-core = { path = "crates/core" }
+hl-profile = { path = "crates/profile" }
+hl-raw = { path = "crates/raw" }
+hl-film = { path = "crates/film" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+rayon = "1"
+thiserror = "2"
+
+# Dependencies are slow in debug; optimise them even in dev builds.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1
