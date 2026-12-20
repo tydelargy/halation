@@ -11,6 +11,7 @@ pub mod filter;
 pub mod image;
 pub mod io;
 pub mod spectrum;
+pub mod synth;
 
 pub use color::Mat3;
 pub use image::LinearImage;

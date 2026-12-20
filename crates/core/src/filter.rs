@@ -26,27 +26,32 @@ pub fn gaussian_blur(plane: &mut [f32], width: usize, height: usize, sigma: f32)
 
     let mut tmp = vec![0.0f32; plane.len()];
     // Horizontal pass.
-    tmp.par_chunks_mut(width).zip(plane.par_chunks(width)).for_each(|(out, row)| {
-        for (x, o) in out.iter_mut().enumerate() {
-            let mut acc = 0.0;
-            for (i, k) in kernel.iter().enumerate() {
-                let sx = (x + i).saturating_sub(radius).min(width - 1);
-                acc += k * row[sx];
+    tmp.par_chunks_mut(width)
+        .zip(plane.par_chunks(width))
+        .for_each(|(out, row)| {
+            for (x, o) in out.iter_mut().enumerate() {
+                let mut acc = 0.0;
+                for (i, k) in kernel.iter().enumerate() {
+                    let sx = (x + i).saturating_sub(radius).min(width - 1);
+                    acc += k * row[sx];
+                }
+                *o = acc;
             }
-            *o = acc;
-        }
-    });
+        });
     // Vertical pass.
-    plane.par_chunks_mut(width).enumerate().for_each(|(y, out)| {
-        for (x, o) in out.iter_mut().enumerate() {
-            let mut acc = 0.0;
-            for (i, k) in kernel.iter().enumerate() {
-                let sy = (y + i).saturating_sub(radius).min(height - 1);
-                acc += k * tmp[sy * width + x];
+    plane
+        .par_chunks_mut(width)
+        .enumerate()
+        .for_each(|(y, out)| {
+            for (x, o) in out.iter_mut().enumerate() {
+                let mut acc = 0.0;
+                for (i, k) in kernel.iter().enumerate() {
+                    let sy = (y + i).saturating_sub(radius).min(height - 1);
+                    acc += k * tmp[sy * width + x];
+                }
+                *o = acc;
             }
-            *o = acc;
-        }
-    });
+        });
 }
 
 /// Blur with a large `sigma` cheaply.
@@ -121,7 +126,12 @@ mod tests {
                 (worst, at) = ((x - y).abs(), i);
             }
         }
-        assert!(worst < 0.03, "worst difference {worst} at ({}, {})", at % w, at / w);
+        assert!(
+            worst < 0.03,
+            "worst difference {worst} at ({}, {})",
+            at % w,
+            at / w
+        );
     }
 
     #[test]
@@ -175,7 +185,11 @@ mod tests {
         let mut p = vec![0.0; w];
         p[50] = 1.0;
         gaussian_blur(&mut p, w, h, 4.0);
-        let var: f32 = p.iter().enumerate().map(|(i, v)| v * (i as f32 - 50.0).powi(2)).sum();
+        let var: f32 = p
+            .iter()
+            .enumerate()
+            .map(|(i, v)| v * (i as f32 - 50.0).powi(2))
+            .sum();
         assert_relative_eq!(var, 16.0, epsilon = 0.3);
     }
 }

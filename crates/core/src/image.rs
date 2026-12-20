@@ -16,24 +16,44 @@ impl LinearImage {
 
     /// An image where every pixel has the same value.
     pub fn filled(width: usize, height: usize, value: [f32; 3]) -> Self {
-        Self { width, height, data: vec![value; width * height] }
+        Self {
+            width,
+            height,
+            data: vec![value; width * height],
+        }
     }
 
     /// Wrap existing pixel data. Panics if the length does not match.
     pub fn from_pixels(width: usize, height: usize, data: Vec<[f32; 3]>) -> Self {
-        assert_eq!(data.len(), width * height, "pixel count must equal width * height");
-        Self { width, height, data }
+        assert_eq!(
+            data.len(),
+            width * height,
+            "pixel count must equal width * height"
+        );
+        Self {
+            width,
+            height,
+            data,
+        }
     }
 
     /// Build an image by calling `f(x, y)` for every pixel.
-    pub fn from_fn(width: usize, height: usize, mut f: impl FnMut(usize, usize) -> [f32; 3]) -> Self {
+    pub fn from_fn(
+        width: usize,
+        height: usize,
+        mut f: impl FnMut(usize, usize) -> [f32; 3],
+    ) -> Self {
         let mut data = Vec::with_capacity(width * height);
         for y in 0..height {
             for x in 0..width {
                 data.push(f(x, y));
             }
         }
-        Self { width, height, data }
+        Self {
+            width,
+            height,
+            data,
+        }
     }
 
     /// Width in pixels.
@@ -77,7 +97,10 @@ impl LinearImage {
 
     /// Relative luminance (Rec.709 weights) of every pixel.
     pub fn luminance(&self) -> Vec<f32> {
-        self.data.iter().map(|p| 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]).collect()
+        self.data
+            .iter()
+            .map(|p| 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2])
+            .collect()
     }
 
     /// The exposure gain that puts the geometric mean luminance at `key`.
@@ -102,7 +125,11 @@ impl LinearImage {
     pub fn oriented(&self, exif: u16) -> LinearImage {
         let (w, h) = (self.width, self.height);
         // Each case maps an output pixel (x, y) back to a source pixel.
-        let (nw, nh) = if (5..=8).contains(&exif) { (h, w) } else { (w, h) };
+        let (nw, nh) = if (5..=8).contains(&exif) {
+            (h, w)
+        } else {
+            (w, h)
+        };
         LinearImage::from_fn(nw, nh, |x, y| {
             let (sx, sy) = match exif {
                 2 => (w - 1 - x, y),

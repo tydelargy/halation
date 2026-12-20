@@ -21,7 +21,10 @@ pub enum IoError {
 }
 
 fn extension(path: &Path) -> String {
-    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// File extensions that [`load`] can read.
@@ -34,10 +37,23 @@ pub fn load(path: &Path) -> Result<LinearImage, IoError> {
     let (w, h) = (img.width() as usize, img.height() as usize);
     if ext == "exr" {
         let rgb = img.into_rgb32f();
-        return Ok(LinearImage::from_pixels(w, h, rgb.pixels().map(|p| p.0).collect()));
+        return Ok(LinearImage::from_pixels(
+            w,
+            h,
+            rgb.pixels().map(|p| p.0).collect(),
+        ));
     }
     let rgb = img.into_rgb32f();
-    let data = rgb.pixels().map(|p| [srgb_decode(p.0[0]), srgb_decode(p.0[1]), srgb_decode(p.0[2])]).collect();
+    let data = rgb
+        .pixels()
+        .map(|p| {
+            [
+                srgb_decode(p.0[0]),
+                srgb_decode(p.0[1]),
+                srgb_decode(p.0[2]),
+            ]
+        })
+        .collect();
     Ok(LinearImage::from_pixels(w, h, data))
 }
 
@@ -49,13 +65,19 @@ pub fn save(img: &LinearImage, path: &Path) -> Result<(), IoError> {
     match extension(path).as_str() {
         "exr" => {
             let buf: ImageBuffer<Rgb<f32>, Vec<f32>> =
-                ImageBuffer::from_raw(w, h, img.pixels().iter().flatten().copied().collect()).expect("size matches");
+                ImageBuffer::from_raw(w, h, img.pixels().iter().flatten().copied().collect())
+                    .expect("size matches");
             DynamicImage::ImageRgb32F(buf).save(path)?;
         }
         "png" | "tif" | "tiff" => {
-            let raw: Vec<u16> =
-                img.pixels().iter().flatten().map(|c| (srgb_encode(*c) * 65535.0 + 0.5) as u16).collect();
-            let buf: ImageBuffer<Rgb<u16>, Vec<u16>> = ImageBuffer::from_raw(w, h, raw).expect("size matches");
+            let raw: Vec<u16> = img
+                .pixels()
+                .iter()
+                .flatten()
+                .map(|c| (srgb_encode(*c) * 65535.0 + 0.5) as u16)
+                .collect();
+            let buf: ImageBuffer<Rgb<u16>, Vec<u16>> =
+                ImageBuffer::from_raw(w, h, raw).expect("size matches");
             DynamicImage::ImageRgb16(buf).save(path)?;
         }
         "jpg" | "jpeg" => {
@@ -69,7 +91,11 @@ pub fn save(img: &LinearImage, path: &Path) -> Result<(), IoError> {
 
 /// Encode to interleaved 8-bit sRGB, for previews and JPEG.
 pub fn to_srgb8(img: &LinearImage) -> Vec<u8> {
-    img.pixels().iter().flatten().map(|c| (srgb_encode(*c) * 255.0 + 0.5) as u8).collect()
+    img.pixels()
+        .iter()
+        .flatten()
+        .map(|c| (srgb_encode(*c) * 255.0 + 0.5) as u8)
+        .collect()
 }
 
 #[cfg(test)]

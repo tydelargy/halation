@@ -59,7 +59,8 @@ pub fn transpose(m: &Mat3) -> Mat3 {
 
 /// Determinant.
 pub fn det(m: &Mat3) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
 
@@ -70,11 +71,24 @@ pub fn invert(m: &Mat3) -> Option<Mat3> {
         return None;
     }
     let inv_d = 1.0 / d;
-    let c = |r0: usize, c0: usize, r1: usize, c1: usize| m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
+    let c =
+        |r0: usize, c0: usize, r1: usize, c1: usize| m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
     Some([
-        [c(1, 1, 2, 2) * inv_d, -c(0, 1, 2, 2) * inv_d, c(0, 1, 1, 2) * inv_d],
-        [-c(1, 0, 2, 2) * inv_d, c(0, 0, 2, 2) * inv_d, -c(0, 0, 1, 2) * inv_d],
-        [c(1, 0, 2, 1) * inv_d, -c(0, 0, 2, 1) * inv_d, c(0, 0, 1, 1) * inv_d],
+        [
+            c(1, 1, 2, 2) * inv_d,
+            -c(0, 1, 2, 2) * inv_d,
+            c(0, 1, 1, 2) * inv_d,
+        ],
+        [
+            -c(1, 0, 2, 2) * inv_d,
+            c(0, 0, 2, 2) * inv_d,
+            -c(0, 0, 1, 2) * inv_d,
+        ],
+        [
+            c(1, 0, 2, 1) * inv_d,
+            -c(0, 0, 2, 1) * inv_d,
+            c(0, 0, 1, 1) * inv_d,
+        ],
     ])
 }
 
@@ -87,21 +101,37 @@ pub fn apply(m: &Mat3, p: [f32; 3]) -> [f32; 3] {
 /// sRGB encode: linear to display-referred, clamped to `0..=1`.
 pub fn srgb_encode(linear: f32) -> f32 {
     let v = linear.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    if v <= 0.003_130_8 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 /// sRGB decode: display-referred to linear.
 pub fn srgb_decode(encoded: f32) -> f32 {
-    if encoded <= 0.040_45 { encoded / 12.92 } else { ((encoded + 0.055) / 1.055).powf(2.4) }
+    if encoded <= 0.040_45 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 /// CIE XYZ to CIE L*a*b* relative to `white`.
 pub fn xyz_to_lab(xyz: [f64; 3], white: [f64; 3]) -> [f64; 3] {
     let f = |t: f64| {
         const D: f64 = 6.0 / 29.0;
-        if t > D * D * D { t.cbrt() } else { t / (3.0 * D * D) + 4.0 / 29.0 }
+        if t > D * D * D {
+            t.cbrt()
+        } else {
+            t / (3.0 * D * D) + 4.0 / 29.0
+        }
     };
-    let (fx, fy, fz) = (f(xyz[0] / white[0]), f(xyz[1] / white[1]), f(xyz[2] / white[2]));
+    let (fx, fy, fz) = (
+        f(xyz[0] / white[0]),
+        f(xyz[1] / white[1]),
+        f(xyz[2] / white[2]),
+    );
     [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }
 

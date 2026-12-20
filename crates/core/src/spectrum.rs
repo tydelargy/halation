@@ -38,6 +38,14 @@ pub fn gaussian(lambda: f64, mu: f64, sigma: f64) -> f64 {
     (-0.5 * ((lambda - mu) / sigma).powi(2)).exp()
 }
 
+/// A generalised bump: `exp(-0.5 * |(λ - mu) / sigma|^power)`.
+///
+/// `power = 2` is a Gaussian. Larger powers give a flatter top and steeper
+/// sides, which is the shape of a real dye's absorption band.
+pub fn bump(lambda: f64, mu: f64, sigma: f64, power: f64) -> f64 {
+    (-0.5 * ((lambda - mu) / sigma).abs().powf(power)).exp()
+}
+
 /// The sum of two spectra multiplied pointwise, integrated over the grid.
 pub fn dot(a: &Spectrum, b: &Spectrum) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>() * LAMBDA_STEP
@@ -51,10 +59,13 @@ fn piecewise_gauss(l: f64, mu: f64, s1: f64, s2: f64) -> f64 {
 /// The CIE 1931 2-degree observer at `lambda` nm, as `[x̄, ȳ, z̄]`.
 pub fn cie_xyz(l: f64) -> [f64; 3] {
     [
-        1.056 * piecewise_gauss(l, 599.8, 37.9, 31.0) + 0.362 * piecewise_gauss(l, 442.0, 16.0, 26.7)
+        1.056 * piecewise_gauss(l, 599.8, 37.9, 31.0)
+            + 0.362 * piecewise_gauss(l, 442.0, 16.0, 26.7)
             - 0.065 * piecewise_gauss(l, 501.1, 20.4, 26.2),
-        0.821 * piecewise_gauss(l, 568.8, 46.9, 40.5) + 0.286 * piecewise_gauss(l, 530.9, 16.3, 31.1),
-        1.217 * piecewise_gauss(l, 437.0, 11.8, 36.0) + 0.681 * piecewise_gauss(l, 459.0, 26.0, 13.8),
+        0.821 * piecewise_gauss(l, 568.8, 46.9, 40.5)
+            + 0.286 * piecewise_gauss(l, 530.9, 16.3, 31.1),
+        1.217 * piecewise_gauss(l, 437.0, 11.8, 36.0)
+            + 0.681 * piecewise_gauss(l, 459.0, 26.0, 13.8),
     ]
 }
 
@@ -138,7 +149,11 @@ impl Upsampler {
             }
         }
         let inverse = color::invert(&m).expect("the three primaries are linearly independent");
-        Self { primaries, inverse, white }
+        Self {
+            primaries,
+            inverse,
+            white,
+        }
     }
 
     /// The reference white spectrum used for the projection.
@@ -180,6 +195,17 @@ mod tests {
     }
 
     #[test]
+    fn bump_with_power_two_is_the_gaussian_and_higher_powers_are_boxier() {
+        for l in [400.0, 520.0, 600.0] {
+            assert!((bump(l, 550.0, 40.0, 2.0) - gaussian(l, 550.0, 40.0)).abs() < 1e-12);
+        }
+        // Inside one sigma a boxy bump is higher; far outside it is lower.
+        assert!(bump(570.0, 550.0, 40.0, 4.0) > bump(570.0, 550.0, 40.0, 2.0));
+        assert!(bump(650.0, 550.0, 40.0, 4.0) < bump(650.0, 550.0, 40.0, 2.0));
+        assert_eq!(bump(550.0, 550.0, 40.0, 4.0), 1.0);
+    }
+
+    #[test]
     fn y_bar_peaks_near_555nm_at_about_one() {
         let (peak_l, peak) = (0..N)
             .map(|i| (lambda(i), cie_xyz(lambda(i))[1]))
@@ -209,7 +235,14 @@ mod tests {
     #[test]
     fn upsampling_round_trips_in_gamut_colours() {
         let up = Upsampler::new();
-        for rgb in [[0.18, 0.18, 0.18], [1.0, 1.0, 1.0], [0.5, 0.3, 0.2], [0.1, 0.4, 0.2], [0.2, 0.25, 0.6], [4.0, 3.0, 2.0]] {
+        for rgb in [
+            [0.18, 0.18, 0.18],
+            [1.0, 1.0, 1.0],
+            [0.5, 0.3, 0.2],
+            [0.1, 0.4, 0.2],
+            [0.2, 0.25, 0.6],
+            [4.0, 3.0, 2.0],
+        ] {
             let back = emission_to_rgb(&up.spectrum(rgb), up.white());
             for c in 0..3 {
                 assert_relative_eq!(back[c], rgb[c], epsilon = 1e-6, max_relative = 1e-4);
