@@ -97,6 +97,27 @@ impl LinearImage {
         (f64::from(key) / (sum / n as f64).exp()) as f32
     }
 
+    /// Apply an EXIF orientation (1 to 8) so the image displays upright.
+    /// Any other value returns a copy.
+    pub fn oriented(&self, exif: u16) -> LinearImage {
+        let (w, h) = (self.width, self.height);
+        // Each case maps an output pixel (x, y) back to a source pixel.
+        let (nw, nh) = if (5..=8).contains(&exif) { (h, w) } else { (w, h) };
+        LinearImage::from_fn(nw, nh, |x, y| {
+            let (sx, sy) = match exif {
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (y, h - 1 - x),
+                7 => (w - 1 - y, h - 1 - x),
+                8 => (w - 1 - y, x),
+                _ => (x, y),
+            };
+            self.get(sx, sy)
+        })
+    }
+
     /// Box-filter downscale so the long edge is at most `max_edge`. Returns a
     /// copy when the image is already small enough.
     pub fn downscaled(&self, max_edge: usize) -> LinearImage {
@@ -164,6 +185,28 @@ mod tests {
     #[test]
     fn auto_exposure_of_black_is_neutral() {
         assert_eq!(LinearImage::new(2, 2).auto_exposure_gain(0.18), 1.0);
+    }
+
+    #[test]
+    fn orientation_rotates_and_flips() {
+        // 3 wide, 2 tall. Values encode the source position.
+        let img = LinearImage::from_fn(3, 2, |x, y| [x as f32, y as f32, 0.0]);
+        assert_eq!(img.oriented(1), img);
+        assert_eq!(img.oriented(2).get(0, 0), [2.0, 0.0, 0.0]);
+        assert_eq!(img.oriented(3).get(0, 0), [2.0, 1.0, 0.0]);
+        assert_eq!(img.oriented(4).get(0, 0), [0.0, 1.0, 0.0]);
+        // 6: rotate 90 clockwise. Output is 2 wide, 3 tall; its top-left is the
+        // source bottom-left.
+        let r = img.oriented(6);
+        assert_eq!((r.width(), r.height()), (2, 3));
+        assert_eq!(r.get(0, 0), [0.0, 1.0, 0.0]);
+        assert_eq!(r.get(1, 0), [0.0, 0.0, 0.0]);
+        // 8: rotate 90 counter-clockwise. Top-left is the source top-right.
+        assert_eq!(img.oriented(8).get(0, 0), [2.0, 0.0, 0.0]);
+        // Rotating four times by 6 returns the original.
+        let back = img.oriented(6).oriented(6).oriented(6).oriented(6);
+        assert_eq!(back, img);
+        assert_eq!(img.oriented(99), img);
     }
 
     #[test]
