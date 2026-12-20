@@ -53,7 +53,7 @@ pub struct ExposureArgs {
 pub struct DevelopArgs {
     /// A raw file.
     input: PathBuf,
-    /// Output file. Use .exr to keep the highlights.
+    /// Output file. Use .exr to keep the highlights; the format follows the extension.
     #[arg(short, long)]
     output: PathBuf,
     #[command(flatten)]

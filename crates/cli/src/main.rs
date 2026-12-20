@@ -16,7 +16,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Develop a raw file to a scene-linear image (OpenEXR by default).
+    /// Develop a raw file to a scene-linear image. Write .exr to keep the highlights.
     Develop(DevelopArgs),
     /// Run an image or raw file through a film stock to make a print.
     Film(FilmArgs),
