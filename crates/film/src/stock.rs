@@ -6,21 +6,46 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A Gaussian bump on a spectrum: `amplitude * exp(-0.5 * ((λ - center) / sigma)²)`.
+/// A bump on a spectrum: `amplitude * exp(-0.5 * |(λ - center) / sigma|^power)`.
+///
+/// With `power = 2` it is a Gaussian. Dye absorption bands are boxier than
+/// that, with a flatter top and steeper sides, so dyes use a higher power.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Lobe {
     /// Centre wavelength in nm.
     pub center: f64,
-    /// Standard deviation in nm.
+    /// Width in nm. For `power = 2` this is the standard deviation.
     pub sigma: f64,
     /// Height of the bump.
     pub amplitude: f64,
+    /// Shape exponent, at least 1. Defaults to 2 (Gaussian).
+    #[serde(default = "default_power")]
+    pub power: f64,
+}
+
+fn default_power() -> f64 {
+    2.0
 }
 
 impl Lobe {
-    /// A lobe.
+    /// A Gaussian lobe.
     pub const fn new(center: f64, sigma: f64, amplitude: f64) -> Self {
-        Self { center, sigma, amplitude }
+        Self {
+            center,
+            sigma,
+            amplitude,
+            power: 2.0,
+        }
+    }
+
+    /// A lobe with a shape exponent. Larger is boxier.
+    pub const fn boxy(center: f64, sigma: f64, amplitude: f64, power: f64) -> Self {
+        Self {
+            center,
+            sigma,
+            amplitude,
+            power,
+        }
     }
 }
 
@@ -99,7 +124,34 @@ pub struct Halation {
 
 impl Default for Halation {
     fn default() -> Self {
-        Self { strength: [0.0; 3], radius: 0.006, tail_radius: 0.03, tail_weight: 0.35 }
+        Self {
+            strength: [0.0; 3],
+            radius: 0.006,
+            tail_radius: 0.03,
+            tail_weight: 0.35,
+        }
+    }
+}
+
+/// Inter-layer inhibition, the "inter-image effect".
+///
+/// Development products from one layer slow development in the others. A
+/// strongly developed green layer holds back the red and blue layers, so a green
+/// object comes out purer than the overlapping spectra alone would allow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Interlayer {
+    /// `inhibition[i][j]`: how strongly layer `j`'s developed density slows
+    /// layer `i`. Units are log10 exposure per unit density. The diagonal is
+    /// ignored. Zero turns the effect off.
+    pub inhibition: [[f64; 3]; 3],
+}
+
+impl Default for Interlayer {
+    fn default() -> Self {
+        Self {
+            inhibition: [[0.0; 3]; 3],
+        }
     }
 }
 
@@ -115,7 +167,10 @@ pub struct Scatter {
 
 impl Default for Scatter {
     fn default() -> Self {
-        Self { amount: 0.0, radius: 0.0008 }
+        Self {
+            amount: 0.0,
+            radius: 0.0008,
+        }
     }
 }
 
@@ -133,7 +188,11 @@ pub struct Grain {
 
 impl Default for Grain {
     fn default() -> Self {
-        Self { amount: 0.0, size: 0.0007, seed: 1 }
+        Self {
+            amount: 0.0,
+            size: 0.0007,
+            seed: 1,
+        }
     }
 }
 
@@ -165,6 +224,9 @@ pub struct FilmStock {
     pub exposure_ev: f64,
     /// The negative emulsion.
     pub negative: Emulsion,
+    /// Inter-layer inhibition in the negative.
+    #[serde(default)]
+    pub interlayer: Interlayer,
     /// Scatter in the negative.
     #[serde(default)]
     pub scatter: Scatter,
@@ -193,22 +255,41 @@ pub enum StockError {
 }
 
 fn check(cond: bool, msg: impl FnOnce() -> String) -> Result<(), StockError> {
-    if cond { Ok(()) } else { Err(StockError::Invalid(msg())) }
+    if cond {
+        Ok(())
+    } else {
+        Err(StockError::Invalid(msg()))
+    }
 }
 
 impl Emulsion {
     fn validate(&self, what: &str) -> Result<(), StockError> {
         for (i, l) in self.layers.iter().enumerate() {
             let name = ["red", "green", "blue"][i];
-            check(!l.sensitivity.is_empty(), || format!("{what} {name} layer has no sensitivity lobes"))?;
-            check(!l.dye.is_empty(), || format!("{what} {name} layer has no dye lobes"))?;
+            check(!l.sensitivity.is_empty(), || {
+                format!("{what} {name} layer has no sensitivity lobes")
+            })?;
+            check(!l.dye.is_empty(), || {
+                format!("{what} {name} layer has no dye lobes")
+            })?;
             for lobe in l.sensitivity.iter().chain(&l.dye) {
-                check(lobe.sigma > 0.0, || format!("{what} {name} layer has a lobe with sigma <= 0"))?;
-                check(lobe.amplitude >= 0.0, || format!("{what} {name} layer has a negative lobe"))?;
+                check(lobe.sigma > 0.0, || {
+                    format!("{what} {name} layer has a lobe with sigma <= 0")
+                })?;
+                check(lobe.amplitude >= 0.0, || {
+                    format!("{what} {name} layer has a negative lobe")
+                })?;
+                check(lobe.power >= 1.0, || {
+                    format!("{what} {name} layer has a lobe with power < 1")
+                })?;
             }
             let c = &l.curve;
-            check(c.gamma > 0.0, || format!("{what} {name} gamma must be positive"))?;
-            check(c.d_max > c.d_min && c.d_min >= 0.0, || format!("{what} {name} needs 0 <= d_min < d_max"))?;
+            check(c.gamma > 0.0, || {
+                format!("{what} {name} gamma must be positive")
+            })?;
+            check(c.d_max > c.d_min && c.d_min >= 0.0, || {
+                format!("{what} {name} needs 0 <= d_min < d_max")
+            })?;
         }
         Ok(())
     }
@@ -220,15 +301,36 @@ impl FilmStock {
         self.negative.validate("negative")?;
         self.print.emulsion.validate("print")?;
         let h = &self.halation;
-        check(h.strength.iter().all(|s| (0.0..=4.0).contains(s)), || "halation strength must be in 0..=4".into())?;
-        check(h.radius >= 0.0 && h.tail_radius >= 0.0, || "halation radii must be >= 0".into())?;
-        check((0.0..=1.0).contains(&h.tail_weight), || "halation tail_weight must be in 0..=1".into())?;
-        check((0.0..=1.0).contains(&self.scatter.amount), || "scatter amount must be in 0..=1".into())?;
-        check(self.scatter.radius >= 0.0, || "scatter radius must be >= 0".into())?;
-        check(self.grain.amount >= 0.0 && self.grain.size >= 0.0, || "grain amount and size must be >= 0".into())?;
-        check((0.0..1.0).contains(&self.print.gray_reflectance) && self.print.gray_reflectance > 0.0, || {
-            "print gray_reflectance must be in (0, 1)".into()
+        check(h.strength.iter().all(|s| (0.0..=4.0).contains(s)), || {
+            "halation strength must be in 0..=4".into()
         })?;
+        check(h.radius >= 0.0 && h.tail_radius >= 0.0, || {
+            "halation radii must be >= 0".into()
+        })?;
+        check((0.0..=1.0).contains(&h.tail_weight), || {
+            "halation tail_weight must be in 0..=1".into()
+        })?;
+        check(
+            self.interlayer
+                .inhibition
+                .iter()
+                .flatten()
+                .all(|k| (0.0..=3.0).contains(k)),
+            || "interlayer inhibition must be in 0..=3".into(),
+        )?;
+        check((0.0..=1.0).contains(&self.scatter.amount), || {
+            "scatter amount must be in 0..=1".into()
+        })?;
+        check(self.scatter.radius >= 0.0, || {
+            "scatter radius must be >= 0".into()
+        })?;
+        check(self.grain.amount >= 0.0 && self.grain.size >= 0.0, || {
+            "grain amount and size must be >= 0".into()
+        })?;
+        check(
+            (0.0..1.0).contains(&self.print.gray_reflectance) && self.print.gray_reflectance > 0.0,
+            || "print gray_reflectance must be in (0, 1)".into(),
+        )?;
         Ok(())
     }
 
@@ -252,7 +354,12 @@ mod tests {
     use approx::assert_relative_eq;
 
     fn curve() -> Curve {
-        Curve { d_min: 0.2, d_max: 2.4, gamma: 0.65, mid_log_exposure: -0.7 }
+        Curve {
+            d_min: 0.2,
+            d_max: 2.4,
+            gamma: 0.65,
+            mid_log_exposure: -0.7,
+        }
     }
 
     #[test]
@@ -279,14 +386,22 @@ mod tests {
     #[test]
     fn midpoint_density_is_halfway() {
         let c = curve();
-        assert_relative_eq!(c.density(10f64.powf(c.mid_log_exposure)), (c.d_min + c.d_max) / 2.0, epsilon = 1e-9);
+        assert_relative_eq!(
+            c.density(10f64.powf(c.mid_log_exposure)),
+            (c.d_min + c.d_max) / 2.0,
+            epsilon = 1e-9
+        );
     }
 
     #[test]
     fn exposure_for_inverts_density() {
         let c = curve();
         for e in [0.01, 0.18, 1.0, 5.0] {
-            assert_relative_eq!(c.exposure_for(c.density(e)).unwrap(), e, max_relative = 1e-9);
+            assert_relative_eq!(
+                c.exposure_for(c.density(e)).unwrap(),
+                e,
+                max_relative = 1e-9
+            );
         }
         assert!(c.exposure_for(0.1).is_none());
         assert!(c.exposure_for(3.0).is_none());
@@ -328,7 +443,12 @@ mod tests {
         // Drop the three optional tables.
         let cut: String = text
             .split("\n[")
-            .filter(|chunk| !(chunk.starts_with("scatter]") || chunk.starts_with("halation]") || chunk.starts_with("grain]")))
+            .filter(|chunk| {
+                !(chunk.starts_with("interlayer]")
+                    || chunk.starts_with("scatter]")
+                    || chunk.starts_with("halation]")
+                    || chunk.starts_with("grain]"))
+            })
             .collect::<Vec<_>>()
             .join("\n[");
         let parsed = FilmStock::from_toml(&cut).unwrap();
@@ -338,6 +458,9 @@ mod tests {
 
     #[test]
     fn garbage_toml_is_a_parse_error() {
-        assert!(matches!(FilmStock::from_toml("name = 3"), Err(StockError::Parse(_))));
+        assert!(matches!(
+            FilmStock::from_toml("name = 3"),
+            Err(StockError::Parse(_))
+        ));
     }
 }

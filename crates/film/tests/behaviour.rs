@@ -22,7 +22,8 @@ fn mid_gray_prints_to_the_requested_neutral_for_every_preset() {
         let out = f.develop(&LinearImage::filled(32, 32, [0.18; 3]));
         // Average over the frame so grain does not matter.
         let n = out.pixels().len() as f32;
-        let p: [f32; 3] = std::array::from_fn(|c| out.pixels().iter().map(|p| p[c]).sum::<f32>() / n);
+        let p: [f32; 3] =
+            std::array::from_fn(|c| out.pixels().iter().map(|p| p[c]).sum::<f32>() / n);
         for c in p {
             assert!((c - 0.18).abs() < 0.01, "{name}: {p:?}");
         }
@@ -35,7 +36,10 @@ fn the_gray_ramp_stays_roughly_neutral() {
     for stops in -3..=4 {
         let v = 0.18 * 2f32.powi(stops);
         let p = f.develop_pixel([v; 3]);
-        let (lo, hi) = (p.iter().cloned().fold(f32::MAX, f32::min), p.iter().cloned().fold(0.0, f32::max));
+        let (lo, hi) = (
+            p.iter().cloned().fold(f32::MAX, f32::min),
+            p.iter().cloned().fold(0.0, f32::max),
+        );
         // Unwanted dye absorption makes neutrals drift warm in the shadows and
         // slightly cool in the highlights. That is real crossover, but it must
         // stay modest. Below about -3 stops the cast grows; see
@@ -52,7 +56,10 @@ fn output_rises_with_exposure() {
         for i in -80..60 {
             let v = 0.18 * 10f32.powf(i as f32 / 20.0);
             let y = luma(f.develop_pixel([v; 3]));
-            assert!(y >= last - 1e-5, "{name} not monotonic at {v}: {y} < {last}");
+            assert!(
+                y >= last - 1e-5,
+                "{name} not monotonic at {v}: {y} < {last}"
+            );
             last = y;
         }
     }
@@ -65,7 +72,10 @@ fn highlights_roll_off_instead_of_clipping() {
     let gain_mid = at(1) - at(0);
     let gain_high = at(5) - at(4);
     let gain_deep = at(8) - at(7);
-    assert!(gain_high < gain_mid * 0.5, "mid {gain_mid} high {gain_high}");
+    assert!(
+        gain_high < gain_mid * 0.5,
+        "mid {gain_mid} high {gain_high}"
+    );
     assert!(gain_deep < gain_high);
     // Still distinguishes bright highlights: it does not hard clip at white.
     assert!(at(4) > at(3) + 1e-4);
@@ -112,8 +122,14 @@ fn saturated_colours_keep_their_hue_through_the_chain() {
     let green = f.develop_pixel([0.03, 0.4, 0.03]);
     let blue = f.develop_pixel([0.03, 0.03, 0.4]);
     assert!(red[0] > red[1] * 2.0 && red[0] > red[2] * 2.0, "{red:?}");
-    assert!(green[1] > green[0] * 1.5 && green[1] > green[2] * 1.2, "{green:?}");
-    assert!(blue[2] > blue[0] * 2.0 && blue[2] > blue[1] * 2.0, "{blue:?}");
+    assert!(
+        green[1] > green[0] * 1.5 && green[1] > green[2] * 1.2,
+        "{green:?}"
+    );
+    assert!(
+        blue[2] > blue[0] * 2.0 && blue[2] > blue[1] * 2.0,
+        "{blue:?}"
+    );
 }
 
 #[test]
@@ -131,7 +147,10 @@ fn headroom_values_and_bad_input_never_produce_nan() {
     for v in [0.0, 1e-9, 0.18, 16.0, 1000.0, 1e9] {
         for p in [[v; 3], [v, 0.0, 0.0], [0.0, v, 0.0], [0.0, 0.0, v]] {
             let out = f.develop_pixel(p);
-            assert!(out.iter().all(|c| c.is_finite() && *c >= 0.0), "{p:?} -> {out:?}");
+            assert!(
+                out.iter().all(|c| c.is_finite() && *c >= 0.0),
+                "{p:?} -> {out:?}"
+            );
         }
     }
     // Slightly negative input, as a profile can produce for saturated colours.
@@ -144,8 +163,8 @@ fn a_uniform_image_with_no_spatial_effects_matches_the_pixel_path() {
     let f = film("reference");
     let out = f.develop(&LinearImage::filled(6, 6, [0.3, 0.2, 0.1]));
     let px = f.develop_pixel([0.3, 0.2, 0.1]);
-    for c in 0..3 {
-        assert!((out.get(3, 3)[c] - px[c]).abs() < 1e-5);
+    for (a, b) in out.get(3, 3).iter().zip(&px) {
+        assert!((a - b).abs() < 1e-5);
     }
 }
 
@@ -194,8 +213,12 @@ fn without_halation_there_is_no_glow() {
 fn halation_grows_with_the_brightness_of_the_source() {
     let f = film("warm-halation");
     let size = 200;
-    let dim = f.develop(&point_light_scene(size, 2.0)).get(size / 2 + 8, size / 2)[0];
-    let bright = f.develop(&point_light_scene(size, 60.0)).get(size / 2 + 8, size / 2)[0];
+    let dim = f
+        .develop(&point_light_scene(size, 2.0))
+        .get(size / 2 + 8, size / 2)[0];
+    let bright = f
+        .develop(&point_light_scene(size, 60.0))
+        .get(size / 2 + 8, size / 2)[0];
     assert!(bright > dim, "dim {dim} bright {bright}");
 }
 
@@ -236,8 +259,12 @@ fn grain_is_deterministic_and_changes_the_image() {
 #[test]
 fn the_negative_view_is_orange_and_inverted() {
     let f = film("reference");
-    let dark = f.develop_view(&LinearImage::filled(4, 4, [0.01; 3]), View::Negative).get(1, 1);
-    let bright = f.develop_view(&LinearImage::filled(4, 4, [2.0; 3]), View::Negative).get(1, 1);
+    let dark = f
+        .develop_view(&LinearImage::filled(4, 4, [0.01; 3]), View::Negative)
+        .get(1, 1);
+    let bright = f
+        .develop_view(&LinearImage::filled(4, 4, [2.0; 3]), View::Negative)
+        .get(1, 1);
     // Orange mask: more red than green, more green than blue.
     assert!(dark[0] > dark[1] && dark[1] > dark[2], "{dark:?}");
     // Brighter scene -> denser negative -> less light through it.
