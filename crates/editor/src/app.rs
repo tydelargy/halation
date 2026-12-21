@@ -23,6 +23,11 @@ struct Scene {
 /// Editor state.
 pub struct App {
     folder_text: String,
+    /// Folder currently listed, and the folders inside it, for the browser.
+    cwd: PathBuf,
+    subdirs: Vec<PathBuf>,
+    zoom: f32,
+    pan: egui::Vec2,
     entries: Vec<Entry>,
     filter: Filter,
     selected: Option<usize>,
@@ -59,6 +64,10 @@ impl App {
         let (ctx_a, ctx_b) = (cc.egui_ctx.clone(), cc.egui_ctx.clone());
         let mut app = Self {
             folder_text: String::new(),
+            cwd: PathBuf::new(),
+            subdirs: vec![],
+            zoom: 1.0,
+            pan: egui::Vec2::ZERO,
             entries: vec![],
             filter: Filter::default(),
             selected: None,
@@ -93,11 +102,39 @@ impl App {
             {
                 app.select(i);
             }
+        } else {
+            // Nothing given: start browsing from home (or the current folder).
+            let start = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::current_dir().ok())
+                .unwrap_or_default();
+            app.folder_text = start.display().to_string();
+            app.list_subdirs(&start);
         }
         app
     }
 
+    /// List the folders inside `dir` for the browser. Hidden folders are skipped.
+    fn list_subdirs(&mut self, dir: &Path) {
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_dir()
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect();
+        dirs.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+        self.subdirs = dirs;
+        self.cwd = dir.to_path_buf();
+    }
+
     fn open_folder(&mut self, dir: &Path) {
+        self.list_subdirs(dir);
         match session::scan_folder(dir) {
             Ok(entries) => {
                 self.status = format!("{} images in {}", entries.len(), dir.display());
@@ -117,6 +154,8 @@ impl App {
         self.save_sidecar();
         self.selected = Some(index);
         self.scene = None;
+        self.zoom = 1.0;
+        self.pan = egui::Vec2::ZERO;
         let path = self.entries[index].path.clone();
         // A saved look wins. With none, keep the current settings so a look carries across a set.
         if let Some(sc) = sidecar::load(&path) {
@@ -281,6 +320,32 @@ impl App {
             let dir = PathBuf::from(self.folder_text.trim());
             self.open_folder(&dir);
         }
+        let mut go = None;
+        egui::CollapsingHeader::new("Folders")
+            .default_open(true)
+            .show(ui, |ui| {
+                if let Some(parent) = self.cwd.parent()
+                    && ui.selectable_label(false, "⬆  ..").clicked()
+                {
+                    go = Some(parent.to_path_buf());
+                }
+                egui::ScrollArea::vertical()
+                    .id_salt("folders")
+                    .max_height(160.0)
+                    .show(ui, |ui| {
+                        for d in &self.subdirs {
+                            let name = d
+                                .file_name()
+                                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                            if ui.selectable_label(false, format!("📁  {name}")).clicked() {
+                                go = Some(d.clone());
+                            }
+                        }
+                    });
+            });
+        if let Some(dir) = go {
+            self.open_folder(&dir);
+        }
         egui::ComboBox::from_id_salt("filter")
             .selected_text(self.filter.label())
             .show_ui(ui, |ui| {
@@ -395,25 +460,85 @@ impl App {
         }
     }
 
+    /// Fit-to-window preview with zoom (ctrl+scroll or scroll, anchored at the
+    /// cursor) and pan (middle or left drag). Double-click or `F` fits; `1` is 100%.
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
-        match &self.texture {
-            Some(tex) if self.scene.is_some() => {
-                let avail = ui.available_size();
-                let size = tex.size_vec2();
-                let scale = (avail.x / size.x).min(avail.y / size.y);
-                ui.centered_and_justified(|ui| {
-                    ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(
-                        tex.id(),
-                        size * scale,
-                    )));
-                });
+        let (rect, resp) =
+            ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        let Some(tex) = self.texture.clone().filter(|_| self.scene.is_some()) else {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "No image",
+                egui::FontId::proportional(16.0),
+                ui.visuals().weak_text_color(),
+            );
+            return;
+        };
+        let size = tex.size_vec2();
+        let fit = (rect.width() / size.x).min(rect.height() / size.y);
+
+        if resp.hovered() {
+            let (zoom_delta, scroll, key_fit, key_100) = ui.input(|i| {
+                (
+                    i.zoom_delta(),
+                    i.smooth_scroll_delta.y,
+                    i.key_pressed(egui::Key::F),
+                    i.key_pressed(egui::Key::Num1),
+                )
+            });
+            // Ctrl+scroll arrives as zoom_delta; plain scroll as scroll.
+            let mut factor = zoom_delta * (scroll * 0.005).exp();
+            if key_fit {
+                self.zoom = 1.0;
+                self.pan = egui::Vec2::ZERO;
+                factor = 1.0;
             }
-            _ => {
-                ui.centered_and_justified(|ui| {
-                    ui.label("No image");
-                });
+            if key_100 {
+                factor = 1.0 / (fit * self.zoom);
+            }
+            if factor != 1.0 {
+                let new_zoom = (self.zoom * factor).clamp(0.1, 64.0);
+                let f = new_zoom / self.zoom;
+                if let Some(p) = resp.hover_pos() {
+                    let c = rect.center() + self.pan;
+                    self.pan = (p + (c - p) * f) - rect.center();
+                }
+                self.zoom = new_zoom;
             }
         }
+        if resp.dragged_by(egui::PointerButton::Middle)
+            || resp.dragged_by(egui::PointerButton::Primary)
+        {
+            self.pan += resp.drag_delta();
+        }
+        if resp.double_clicked() {
+            self.zoom = 1.0;
+            self.pan = egui::Vec2::ZERO;
+        }
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(if resp.dragged() {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::Grab
+            });
+        }
+
+        let shown = size * fit * self.zoom;
+        let img_rect = egui::Rect::from_center_size(rect.center() + self.pan, shown);
+        ui.painter().with_clip_rect(rect).image(
+            tex.id(),
+            img_rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+        ui.painter().with_clip_rect(rect).text(
+            rect.right_top() + egui::vec2(-8.0, 8.0),
+            egui::Align2::RIGHT_TOP,
+            format!("{:.0}%", fit * self.zoom * 100.0),
+            egui::FontId::monospace(12.0),
+            ui.visuals().weak_text_color(),
+        );
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
