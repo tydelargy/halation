@@ -307,15 +307,21 @@ impl App {
         // is left. Sizing the box from `available_width()` overflowed the panel by
         // the button's width, and the panel grew a little every frame.
         let mut open = false;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            open |= ui.button("Open").clicked();
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.folder_text)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("folder path"),
-            );
-            open |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        });
+        let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+        // A fixed-height row: with_layout alone would take the panel's whole height.
+        ui.allocate_ui_with_layout(
+            row,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                open |= ui.button("Open").clicked();
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut self.folder_text)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("folder path"),
+                );
+                open |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            },
+        );
         if open {
             let dir = PathBuf::from(self.folder_text.trim());
             self.open_folder(&dir);
