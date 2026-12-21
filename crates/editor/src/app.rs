@@ -10,8 +10,38 @@ use hl_film::{FilmStock, presets};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The long edge of the preview, in pixels.
-const PREVIEW_EDGE: usize = 1400;
+/// How many pixels the preview is rendered at. Radii are fractions of the long
+/// edge, so the look is the same at every quality; only the detail changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Quality {
+    /// 1400 px long edge. Quick, but soft on a large or high-density screen.
+    Fast,
+    /// 2800 px long edge.
+    Sharp,
+    /// Every pixel of the file. Slowest, and the most memory.
+    Full,
+}
+
+impl Quality {
+    const ALL: [Quality; 3] = [Quality::Fast, Quality::Sharp, Quality::Full];
+
+    fn label(self) -> &'static str {
+        match self {
+            Quality::Fast => "Fast (1400 px)",
+            Quality::Sharp => "Sharp (2800 px)",
+            Quality::Full => "Full resolution",
+        }
+    }
+
+    /// Long edge in pixels; 0 means no downscale.
+    fn edge(self) -> usize {
+        match self {
+            Quality::Fast => 1400,
+            Quality::Sharp => 2800,
+            Quality::Full => 0,
+        }
+    }
+}
 
 /// A scene loaded into the editor.
 struct Scene {
@@ -35,6 +65,9 @@ pub struct App {
     scene: Option<Scene>,
     scene_ev: f32,
     stock: FilmStock,
+    /// The stock Reset returns to: the preset picked, or the file loaded.
+    base_stock: FilmStock,
+    quality: Quality,
     view: ViewMode,
     dirty: bool,
 
@@ -74,6 +107,8 @@ impl App {
             scene: None,
             scene_ev: 0.0,
             stock: presets::by_name("neutral").expect("built-in"),
+            base_stock: presets::by_name("neutral").expect("built-in"),
+            quality: Quality::Sharp,
             view: ViewMode::Print,
             dirty: false,
             renderer: Renderer::new(move || ctx_a.request_repaint()),
@@ -159,6 +194,7 @@ impl App {
         let path = self.entries[index].path.clone();
         // A saved look wins. With none, keep the current settings so a look carries across a set.
         if let Some(sc) = sidecar::load(&path) {
+            self.base_stock = presets::by_name(&sc.stock.name).unwrap_or_else(|| sc.stock.clone());
             self.stock = sc.stock;
             self.scene_ev = sc.scene_ev;
         }
@@ -195,6 +231,15 @@ impl App {
         }
     }
 
+    /// Rebuild the preview from the full image after a quality change.
+    fn rebuild_preview(&mut self) {
+        let edge = self.quality.edge();
+        if let Some(sc) = &mut self.scene {
+            sc.preview = Arc::new(sc.full.downscaled(edge));
+            self.dirty = true;
+        }
+    }
+
     fn submit_render(&mut self) {
         let Some(scene) = &self.scene else { return };
         let mut img = (*scene.preview).clone();
@@ -218,7 +263,7 @@ impl App {
             if current.as_ref() == Some(&loaded.path) {
                 match loaded.image {
                     Ok(full) => {
-                        let preview = Arc::new(full.downscaled(PREVIEW_EDGE));
+                        let preview = Arc::new(full.downscaled(self.quality.edge()));
                         // First time we see this image and it has no saved look: expose it sensibly.
                         if sidecar::load(&loaded.path).is_none() {
                             self.scene_ev = preview.auto_exposure_gain(0.18).log2();
@@ -426,11 +471,54 @@ impl App {
                     for name in presets::NAMES {
                         if ui.selectable_label(self.stock.name == name, name).clicked() {
                             self.stock = presets::by_name(name).expect("listed");
+                            self.base_stock = self.stock.clone();
                             changed = true;
                         }
                     }
                 });
         });
+        ui.horizontal(|ui| {
+            let modified = self.stock != self.base_stock;
+            if ui
+                .add_enabled(modified, egui::Button::new("↺ Reset to stock"))
+                .on_hover_text(
+                    "Undo every tweak and go back to the stock as it was picked or loaded",
+                )
+                .clicked()
+            {
+                self.stock = self.base_stock.clone();
+                changed = true;
+            }
+            if modified {
+                ui.small("modified");
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Preview");
+            let before = self.quality;
+            egui::ComboBox::from_id_salt("quality")
+                .selected_text(self.quality.label())
+                .show_ui(ui, |ui| {
+                    for q in Quality::ALL {
+                        ui.selectable_value(&mut self.quality, q, q.label());
+                    }
+                });
+            if self.quality != before {
+                self.rebuild_preview();
+            }
+        });
+        if let Some(sc) = &self.scene {
+            let (p, f) = (&sc.preview, &sc.full);
+            // 3 f32 channels; one copy is cloned per render, and film keeps a few more.
+            let mb = (p.width() * p.height() * 12) as f32 / 1.0e6;
+            ui.small(format!(
+                "{}x{} rendered of {}x{} file (~{mb:.0} MB per buffer)",
+                p.width(),
+                p.height(),
+                f.width(),
+                f.height()
+            ));
+        }
         ui.small(&self.stock.description);
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.stock_path).desired_width(150.0));
@@ -446,6 +534,7 @@ impl App {
                     .and_then(|t| FilmStock::from_toml(&t).map_err(|e| e.to_string()))
                 {
                     Ok(s) => {
+                        self.base_stock = s.clone();
                         self.stock = s;
                         changed = true;
                         self.status = format!("Loaded stock from {}", self.stock_path);
@@ -501,7 +590,13 @@ impl App {
                 factor = 1.0;
             }
             if key_100 {
-                factor = 1.0 / (fit * self.zoom);
+                // 1:1 means one screen pixel per pixel of the source file.
+                let full_w = self
+                    .scene
+                    .as_ref()
+                    .map_or(size.x, |sc| sc.full.width() as f32);
+                let target = full_w / (ui.ctx().pixels_per_point() * size.x * fit);
+                factor = target / self.zoom;
             }
             if factor != 1.0 {
                 let new_zoom = (self.zoom * factor).clamp(0.1, 64.0);
@@ -541,7 +636,12 @@ impl App {
         ui.painter().with_clip_rect(rect).text(
             rect.right_top() + egui::vec2(-8.0, 8.0),
             egui::Align2::RIGHT_TOP,
-            format!("{:.0}%", fit * self.zoom * 100.0),
+            format!(
+                "{:.0}% of source pixels",
+                self.scene.as_ref().map_or(0.0, |sc| {
+                    shown.x * ui.ctx().pixels_per_point() / sc.full.width() as f32 * 100.0
+                })
+            ),
             egui::FontId::monospace(12.0),
             ui.visuals().weak_text_color(),
         );
@@ -655,5 +755,21 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_sidecar();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hl_core::LinearImage;
+
+    #[test]
+    fn quality_levels_get_sharper_and_full_keeps_every_pixel() {
+        assert!(Quality::Fast.edge() < Quality::Sharp.edge());
+        let img = LinearImage::new(5184, 3888);
+        assert_eq!(img.downscaled(Quality::Full.edge()).width(), 5184);
+        // Integer box factor: a 5184 px file at "Sharp" keeps 2592 px, not 1296.
+        assert_eq!(img.downscaled(Quality::Sharp.edge()).width(), 2592);
+        assert_eq!(img.downscaled(Quality::Fast.edge()).width(), 1296);
     }
 }
