@@ -105,9 +105,12 @@ def sheet(renders, width=480, columns=3):
         image = open_rgb(path)
         thumb = image.resize((width, round(image.height * width / image.width)),
                              Image.Resampling.LANCZOS)
-        # The centre at 100%, so softness and grain are visible.
+        # A crop at 100%, so softness and grain are visible. It sits higher in
+        # upright frames, which is where a portrait's face usually is.
         cw, ch = min(width, image.width), min(width // 2, image.height)
-        left, top = (image.width - cw) // 2, (image.height - ch) // 2
+        focus = 1 / 3 if image.height > image.width else 1 / 2
+        left = (image.width - cw) // 2
+        top = max(0, round(image.height * focus) - ch // 2)
         crop = image.crop((left, top, left + cw, top + ch))
         cell = Image.new("RGB", (width, 24 + thumb.height + 4 + ch), "#111111")
         ImageDraw.Draw(cell).text((6, 6), label, fill="#eeeeee")
@@ -125,7 +128,7 @@ def sheet(renders, width=480, columns=3):
 
 def update_readme(entries):
     lines = [START, "## Lookbook", "",
-             "Made by `scripts/lookbook.py`. Under each frame is its centre at 100%.", ""]
+             "Made by `scripts/lookbook.py`. Under each frame is a crop at 100%.", ""]
     heading = None
     for group, name, credit in entries:
         if group != heading:
