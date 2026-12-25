@@ -1,10 +1,35 @@
 {
-  "commons": [
-    "Colorful neon street signs in Kabukichō, Shinjuku, Tokyo.jpg",
-    "Dotonbori, Osaka, at night, November 2016.jpg",
-    "Buildings with colorful neon street signs at blue hour, Shinjuku, Tokyo.jpg",
-    "Thunderbird Lodge neon sign during daytime.jpg"
-  ],
+  "commons": {
+    "Portraits": [
+      "Portrait with simple three-point lighting, by Robert Judge.jpg",
+      "Golden hour to sunset - 2019-08-27 20-10 - modelled by Marina Daschner.jpg",
+      "Woman with a conical straw hat planting rice in a paddy field at golden hour in Laos.jpg",
+      "Old man laughing out loud in Don Det.jpg"
+    ],
+    "Interiors": [
+      "Cafe interior - San Francisco, CA.jpg",
+      "Café Central interior, Vienna.jpg",
+      "Window in a cafe in San Gimignano (02182)2.jpg",
+      "DZ6 2644 Cozy candlelit dinner tables set for an intimate evening at a charming Thai restaurant.jpg"
+    ],
+    "Morning and haze": [
+      "Morning fog in Kemeri.jpg",
+      "Early Morning English Countryside.jpg",
+      "Misty Morning in the Brecon Beacons National Park.jpg",
+      "Sunrise over the Pullu Padam with a Morning drizzle.jpg",
+      "Hill country morning.jpg"
+    ],
+    "Dusk": [
+      "Dusk on Adak Island, Alaska (16044701084).jpg",
+      "MtTremblant Village Dusk.JPG"
+    ],
+    "Neon and signs": [
+      "Colorful neon street signs in Kabukichō, Shinjuku, Tokyo.jpg",
+      "Dotonbori, Osaka, at night, November 2016.jpg",
+      "Buildings with colorful neon street signs at blue hour, Shinjuku, Tokyo.jpg",
+      "Thunderbird Lodge neon sign during daytime.jpg"
+    ]
+  },
   "variants": [
     { "label": "reference", "args": ["--stock", "reference"] },
     { "label": "neutral", "args": ["--stock", "neutral"] },

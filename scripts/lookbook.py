@@ -77,6 +77,7 @@ def fetch(title):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(get(info["url"]))
         note.write_text(json.dumps(credit))
+        time.sleep(2)  # Commons limits how fast one client may ask.
     return path, json.loads(note.read_text())
 
 
@@ -125,7 +126,11 @@ def sheet(renders, width=480, columns=3):
 def update_readme(entries):
     lines = [START, "## Lookbook", "",
              "Made by `scripts/lookbook.py`. Under each frame is its centre at 100%.", ""]
-    for name, credit in entries:
+    heading = None
+    for group, name, credit in entries:
+        if group != heading:
+            lines += [f"### {group}", ""]
+            heading = group
         lines += [f"![{name}](docs/lookbook/{name}.jpg)", ""]
         if credit:
             lines += [f"Source: [{credit['title']}]({credit['page']}) by {credit['author']}, "
@@ -156,26 +161,27 @@ def main():
     if args.input:
         # Your own photos go to target/ only: they are never put in the repo.
         out = CACHE / "local"
-        sources = [(p, None) for p in sorted(args.input.iterdir())
+        sources = [(None, p, None) for p in sorted(args.input.iterdir())
                    if p.suffix.lower() in EXTENSIONS]
     else:
         out, sources = OUT, []
-        for title in config["commons"]:
-            try:
-                sources.append(fetch(title))
-            except Exception as error:
-                sys.exit(f"could not fetch {title!r}: {error}")
+        for group, titles in config["commons"].items():
+            for title in titles:
+                try:
+                    sources.append((group, *fetch(title)))
+                except Exception as error:
+                    sys.exit(f"could not fetch {title!r}: {error}")
     if not sources:
         sys.exit("no photos to process")
 
     out.mkdir(parents=True, exist_ok=True)
     entries = []
-    for source, credit in sources:
+    for group, source, credit in sources:
         renders = [(v["label"], render(args.binary, source, v, args.edge))
                    for v in config["variants"]]
         name = re.sub(r"[^a-z0-9]+", "-", source.stem.lower()).strip("-")[:60]
         sheet(renders).save(out / f"{name}.jpg", quality=80, progressive=True)
-        entries.append((name, credit))
+        entries.append((group, name, credit))
     if not args.input:
         update_readme(entries)
     print(f"wrote {len(entries)} sheet(s) to {out}")
