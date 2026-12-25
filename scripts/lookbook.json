@@ -1,5 +1,12 @@
 {
-  "commons": {
+  "photos": {
+    "Mixed light": [
+      {"unsplash": "5VlgToLnkoY", "title": "Window sun and blue sky", "author": "Polina Khaiko", "page": "https://unsplash.com/photos/young-woman-in-white-clothes-sitting-near-window-5VlgToLnkoY"},
+      {"unsplash": "RoH656UZEgY", "title": "Warm key, blue fill", "author": "see plus", "page": "https://unsplash.com/photos/a-close-up-of-a-person-with-blonde-hair-RoH656UZEgY"},
+      {"unsplash": "fxeBhQfJPPs", "title": "Lamp beside an overcast window", "author": "Rhamely", "page": "https://unsplash.com/photos/a-lamp-next-to-a-window-fxeBhQfJPPs"},
+      {"unsplash": "jqzBm-v351Y", "title": "Cafe lamps and rainy daylight", "author": "Alicja Gancarz", "page": "https://unsplash.com/photos/rectangular-brown-wooden-table-jqzBm-v351Y"},
+      {"unsplash": "k1vZpcZm3kg", "title": "Pink sky over blue haze", "author": "Severina Seidl", "page": "https://unsplash.com/photos/snowy-houses-in-mist-at-sunrise-k1vZpcZm3kg"}
+    ],
     "Portraits": [
       "Portrait with simple three-point lighting, by Robert Judge.jpg",
       "Golden hour to sunset - 2019-08-27 20-10 - modelled by Marina Daschner.jpg",

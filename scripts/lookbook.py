@@ -81,6 +81,24 @@ def fetch(title):
     return path, json.loads(note.read_text())
 
 
+def fetch_unsplash(entry):
+    """Download one Unsplash photo once. Returns (path, credit).
+
+    A copy saved by hand at the same path is used as it is.
+    """
+    path = CACHE / "src" / f"unsplash-{entry['unsplash']}.jpg"
+    if not path.exists():
+        data = get(f"https://unsplash.com/photos/{entry['unsplash']}/download?force=true")
+        # A bot check answers with a web page, which must not be kept as a photo.
+        if not data.startswith(b"\xff\xd8"):
+            raise RuntimeError("the server did not send a JPEG")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    credit = {"title": entry["title"], "author": entry["author"],
+              "licence": "Unsplash License", "page": entry["page"]}
+    return path, credit
+
+
 def render(binary, source, variant, edge):
     out = CACHE / "render" / source.stem / (variant["label"].replace(" ", "-") + ".png")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -136,9 +154,11 @@ def update_readme(entries):
             heading = group
         lines += [f"![{name}](docs/lookbook/{name}.jpg)", ""]
         if credit:
+            # Creative Commons asks for share-alike; the Unsplash licence does not.
+            shared = ("" if credit["licence"] == "Unsplash License"
+                      else "; this sheet is shared under the same licence")
             lines += [f"Source: [{credit['title']}]({credit['page']}) by {credit['author']}, "
-                      f"{credit['licence']}. Resized and processed; this sheet is shared "
-                      "under the same licence.", ""]
+                      f"{credit['licence']}. Resized and processed{shared}.", ""]
     block = "\n".join(lines + [END])
     text = README.read_text(encoding="utf-8")
     if START in text and END in text:
@@ -167,13 +187,16 @@ def main():
         sources = [(None, p, None) for p in sorted(args.input.iterdir())
                    if p.suffix.lower() in EXTENSIONS]
     else:
-        out, sources = OUT, []
-        for group, titles in config["commons"].items():
-            for title in titles:
+        out, sources, missed = OUT, [], []
+        for group, photos in config["photos"].items():
+            for photo in photos:
+                # A string is a Commons file name; a table is an Unsplash photo.
                 try:
-                    sources.append((group, *fetch(title)))
+                    found = fetch(photo) if isinstance(photo, str) else fetch_unsplash(photo)
+                    sources.append((group, *found))
                 except Exception as error:
-                    sys.exit(f"could not fetch {title!r}: {error}")
+                    missed.append(photo)
+                    print(f"could not fetch {photo!r}: {error}", file=sys.stderr)
     if not sources:
         sys.exit("no photos to process")
 
@@ -188,6 +211,11 @@ def main():
     if not args.input:
         update_readme(entries)
     print(f"wrote {len(entries)} sheet(s) to {out}")
+    if not args.input and missed:
+        print(f"{len(missed)} photo(s) are missing. Unsplash photos can be downloaded in a "
+              f"browser and saved as {CACHE / 'src'}/unsplash-<id>.jpg; then run again.",
+              file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
