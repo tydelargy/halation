@@ -15,6 +15,8 @@ import json
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -32,10 +34,20 @@ EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".exr", ".dng", ".cr2", 
               ".nef", ".arw", ".raf", ".rw2", ".orf"}
 
 
-def get(url):
+def get(url, attempts=4):
+    """Fetch a URL, waiting and trying again when the server says it is busy."""
     request = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 503) or attempt == attempts - 1:
+                raise
+            after = error.headers.get("Retry-After", "")
+            wait = int(after) if after.isdigit() else 5 * 2 ** attempt
+            print(f"server busy ({error.code}), trying again in {wait} s", file=sys.stderr)
+            time.sleep(min(wait, 60))
 
 
 def plain(markup):
