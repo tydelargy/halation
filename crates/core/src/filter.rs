@@ -2,16 +2,8 @@
 
 use rayon::prelude::*;
 
-/// Blur one plane in place with a Gaussian of standard deviation `sigma` pixels.
-///
-/// Edges are handled by clamping. A `sigma` below 0.3 leaves the plane
-/// untouched. The kernel is normalised, so the plane's sum is preserved except
-/// for what the edges clamp in.
-pub fn gaussian_blur(plane: &mut [f32], width: usize, height: usize, sigma: f32) {
-    assert_eq!(plane.len(), width * height);
-    if sigma < 0.3 || width == 0 || height == 0 {
-        return;
-    }
+/// The normalised 1-D kernel that [`gaussian_blur`] applies along each axis.
+fn gaussian_kernel(sigma: f32) -> Vec<f32> {
     let radius = (sigma * 3.0).ceil() as usize;
     let mut kernel: Vec<f32> = (0..=2 * radius)
         .map(|i| {
@@ -23,6 +15,35 @@ pub fn gaussian_blur(plane: &mut [f32], width: usize, height: usize, sigma: f32)
     for k in &mut kernel {
         *k /= sum;
     }
+    kernel
+}
+
+/// How much to multiply white noise by after [`gaussian_blur`] so that it keeps
+/// its RMS, away from the edges. `1.0` when the blur leaves the plane untouched.
+///
+/// This is measured from the sampled kernel. The continuous formula,
+/// `2 * sigma * sqrt(pi)`, is up to 20% too high for a `sigma` near 0.4.
+pub fn noise_restore_gain(sigma: f32) -> f32 {
+    if sigma < 0.3 {
+        return 1.0;
+    }
+    // Both passes cut the variance by the sum of squares, so the RMS of the
+    // 2-D result is cut by that sum once.
+    1.0 / gaussian_kernel(sigma).iter().map(|k| k * k).sum::<f32>()
+}
+
+/// Blur one plane in place with a Gaussian of standard deviation `sigma` pixels.
+///
+/// Edges are handled by clamping. A `sigma` below 0.3 leaves the plane
+/// untouched. The kernel is normalised, so the plane's sum is preserved except
+/// for what the edges clamp in.
+pub fn gaussian_blur(plane: &mut [f32], width: usize, height: usize, sigma: f32) {
+    assert_eq!(plane.len(), width * height);
+    if sigma < 0.3 || width == 0 || height == 0 {
+        return;
+    }
+    let kernel = gaussian_kernel(sigma);
+    let radius = kernel.len() / 2;
 
     let mut tmp = vec![0.0f32; plane.len()];
     // Horizontal pass.
