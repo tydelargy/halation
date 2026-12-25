@@ -3,7 +3,7 @@
 
     cargo build --release
     python3 scripts/lookbook.py                 # the photos in lookbook.json
-    python3 scripts/lookbook.py --input DIR     # your own photos (png, jpg, tif, raw)
+    python3 scripts/lookbook.py --input DIR     # your own photos (png, jpg, tif, exr, raw)
 
 Full-size downloads and renders stay under target/, which git ignores. Only small
 JPEG sheets and their credits are written to docs/lookbook/. Needs Pillow.
@@ -28,7 +28,7 @@ README = ROOT / "README.md"
 START, END = "<!-- lookbook:start -->", "<!-- lookbook:end -->"
 AGENT = "halation-lookbook/0.1 (https://github.com/tydelargy/halation)"
 API = "https://commons.wikimedia.org/w/api.php?"
-EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".dng", ".cr2", ".cr3",
+EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".exr", ".dng", ".cr2", ".cr3",
               ".nef", ".arw", ".raf", ".rw2", ".orf"}
 
 
