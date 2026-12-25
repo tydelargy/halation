@@ -1,0 +1,16 @@
+{
+  "commons": [
+    "Colorful neon street signs in Kabukichō, Shinjuku, Tokyo.jpg",
+    "Dotonbori, Osaka, at night, November 2016.jpg",
+    "Buildings with colorful neon street signs at blue hour, Shinjuku, Tokyo.jpg",
+    "Thunderbird Lodge neon sign during daytime.jpg"
+  ],
+  "variants": [
+    { "label": "reference", "args": ["--stock", "reference"] },
+    { "label": "neutral", "args": ["--stock", "neutral"] },
+    { "label": "warm-halation", "args": ["--stock", "warm-halation"] },
+    { "label": "vivid", "args": ["--stock", "vivid"] },
+    { "label": "halation x2", "args": ["--stock", "warm-halation", "--halation-scale", "2"] },
+    { "label": "heavy grain", "args": ["--stock", "neutral", "--grain", "0.02"] }
+  ]
+}
