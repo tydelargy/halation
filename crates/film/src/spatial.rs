@@ -4,7 +4,7 @@
 //! preview and a full-resolution render looking the same.
 
 use crate::stock::{Grain, Halation, Scatter};
-use hl_core::filter::{blur_large, gaussian_blur};
+use hl_core::filter::{blur_large, gaussian_blur, noise_restore_gain};
 
 fn sigma_px(fraction: f64, width: usize, height: usize) -> f32 {
     (fraction * width.max(height) as f64) as f32
@@ -95,12 +95,8 @@ pub fn grain(
         return;
     }
     let sigma = sigma_px(grain.size, width, height);
-    // White noise blurred by a 2-D Gaussian has its variance cut by 4*pi*sigma^2.
-    let restore = if sigma > 0.3 {
-        2.0 * sigma * std::f32::consts::PI.sqrt()
-    } else {
-        1.0
-    };
+    // Blurring white noise lowers its RMS, so scale it back up.
+    let restore = noise_restore_gain(sigma);
     for (layer, plane) in planes.iter_mut().enumerate() {
         let mut n: Vec<f32> = (0..plane.len())
             .map(|i| noise(grain.seed, layer as u64, i as u64))
@@ -274,5 +270,23 @@ mod tests {
         let mean = p[1].iter().sum::<f32>() / p[1].len() as f32;
         let rms = (p[1].iter().map(|d| (d - mean).powi(2)).sum::<f32>() / p[1].len() as f32).sqrt();
         assert_relative_eq!(rms, 0.03, epsilon = 0.008);
+    }
+
+    #[test]
+    fn grain_rms_does_not_depend_on_resolution() {
+        let (w, h) = (128, 128);
+        // Blur widths in pixels, as small previews of the presets produce them.
+        for sigma in [0.25, 0.31, 0.4, 0.5, 0.6, 0.84, 1.6] {
+            let mut p = planes(w, h, 1.0);
+            let g = Grain {
+                amount: 0.03,
+                size: sigma / w as f64,
+                seed: 3,
+            };
+            grain(&mut p, w, h, [(0.0, 2.0); 3], &g);
+            let mean = p[0].iter().sum::<f32>() / p[0].len() as f32;
+            let var = p[0].iter().map(|d| (d - mean).powi(2)).sum::<f32>() / p[0].len() as f32;
+            assert_relative_eq!(var.sqrt(), 0.03, epsilon = 0.002);
+        }
     }
 }

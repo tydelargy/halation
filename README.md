@@ -91,6 +91,9 @@ is driven by highlights that a display could not show. See
 cargo nextest run --workspace
 cargo clippy --workspace --all-targets
 cargo fmt --all
+
+# Rebuild the lookbook sheets (needs Python with Pillow and network access)
+cargo build --release && python3 scripts/lookbook.py
 ```
 
 The licence is MIT or Apache-2.0.
